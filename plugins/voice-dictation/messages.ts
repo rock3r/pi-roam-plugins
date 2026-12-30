@@ -1,7 +1,12 @@
 // User-facing strings for the voice dictation plugin.
 
-import type { DictationLanguageCode } from "./contract.ts";
+import type { DictationLanguageCode, TranscriptMode } from "./contract.ts";
 import { voiceDictationPlugin } from "./plugin.ts";
+
+const TRANSCRIPT_MODE_LABELS: Readonly<Record<TranscriptMode, string>> = {
+	clean: "Clean (strip fillers)",
+	verbatim: "Verbatim",
+};
 
 const LANGUAGE_LABELS: Readonly<Record<DictationLanguageCode, string>> = {
 	auto: "Auto-detect",
@@ -27,6 +32,9 @@ export const messages = voiceDictationPlugin.messages({
 		languageTitle: "Dictation language",
 		languageDescription: "Language hint sent to the speech-to-text server.",
 		languageOption: (code: DictationLanguageCode) => LANGUAGE_LABELS[code],
+		transcriptModeTitle: "Transcript style",
+		transcriptModeDescription: "Clean removes filler words and repetitions on servers that support transcript_mode.",
+		transcriptModeOption: (mode: TranscriptMode) => TRANSCRIPT_MODE_LABELS[mode],
 		errorInsecure: "Microphone access requires HTTPS or localhost.",
 		errorUnsupported: "This browser does not support audio recording.",
 		errorPermission: "Microphone permission was denied.",

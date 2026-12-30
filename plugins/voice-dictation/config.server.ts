@@ -30,6 +30,7 @@ export const VoiceDictationFile = defineConfigFile({
 		"/model": "present",
 		"/token": "present",
 		"/timeoutMs": "present",
+		"/transcriptModeParam": "present",
 	},
 	reporters: [CONFIG_REPORTER],
 });
@@ -41,6 +42,8 @@ export type ResolvedDictationConfig = {
 	readonly model?: string;
 	readonly token?: string;
 	readonly timeoutMs: number;
+	/** Whether to forward the user's `transcript_mode` (`clean` / `verbatim`) parameter upstream. */
+	readonly transcriptModeParam: boolean;
 };
 
 type RawLayer = LayerRead<Record<string, unknown>>;
@@ -52,10 +55,11 @@ type ParsedLayer = {
 	readonly model?: string;
 	readonly token?: string;
 	readonly timeoutMs?: number;
+	readonly transcriptModeParam?: boolean;
 	readonly problems: readonly { readonly at: string; readonly text: string }[];
 };
 
-const KNOWN_KEYS = new Set(["endpoint", "protocol", "model", "token", "timeoutMs"]);
+const KNOWN_KEYS = new Set(["endpoint", "protocol", "model", "token", "timeoutMs", "transcriptModeParam"]);
 
 /** Resolves a `$ENV_VAR` reference or returns a trimmed literal token. */
 function resolveTokenValue(raw: string, env: Readonly<Record<string, string | undefined>>): string | undefined {
@@ -79,6 +83,7 @@ function parseRawObject(
 	let model: string | undefined;
 	let token: string | undefined;
 	let timeoutMs: number | undefined;
+	let transcriptModeParam: boolean | undefined;
 
 	for (const key of Object.keys(raw)) {
 		if (!KNOWN_KEYS.has(key)) {
@@ -146,7 +151,15 @@ function parseRawObject(
 		}
 	}
 
-	return { endpoint, protocol, model, token, timeoutMs, problems };
+	if (raw.transcriptModeParam !== undefined) {
+		if (typeof raw.transcriptModeParam !== "boolean") {
+			problems.push({ at: "/transcriptModeParam", text: "must be a boolean" });
+		} else {
+			transcriptModeParam = raw.transcriptModeParam;
+		}
+	}
+
+	return { endpoint, protocol, model, token, timeoutMs, transcriptModeParam, problems };
 }
 
 function parseLayer(layer: RawLayer, env: Readonly<Record<string, string | undefined>>): ParsedLayer {
@@ -189,6 +202,7 @@ export function evaluateDictationConfig(
 	const model = admin.model ?? pi.model;
 	const token = admin.token ?? pi.token;
 	const timeoutMs = admin.timeoutMs ?? pi.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+	const transcriptModeParam = admin.transcriptModeParam ?? pi.transcriptModeParam ?? protocol === "raw";
 
 	const config =
 		endpoint !== undefined
@@ -198,6 +212,7 @@ export function evaluateDictationConfig(
 					...(model === undefined ? {} : { model }),
 					...(token === undefined ? {} : { token }),
 					timeoutMs,
+					transcriptModeParam,
 				}
 			: undefined;
 

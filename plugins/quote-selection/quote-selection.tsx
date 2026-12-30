@@ -2,6 +2,7 @@
 // Mounted as a zero-footprint composer part (`slot: "below"`), matching selections inside
 // `[data-transcript="<conversation>"]` to the composer for that conversation.
 
+import { Composer } from "@earendil-works/elanor-react";
 import { type Command, createPortal, ReplyIcon, useCommand, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -20,11 +21,12 @@ const PILL_HEIGHT = 32;
 const PILL_GAP = 8;
 const VIEWPORT_MARGIN = 56;
 
-/** Command palette / bindable shortcut to quote the currently selected transcript text. */
+/** Command palette / bindable shortcut (`Alt+R`) to quote the currently selected transcript text. */
 export const QuoteSelectedText: Command = {
 	id: quoteSelectionPlugin.id("quote"),
 	title: messages.message("commandTitle"),
 	icon: ReplyIcon,
+	keys: ["alt+r"],
 };
 
 function elementOf(node: Node | null): Element | null {
@@ -73,16 +75,15 @@ function readTranscriptSelection(conversation: string): SelectionPopup | undefin
 }
 
 /** Listens for transcript text selections belonging to this composer's conversation and renders a floating Quote pill. */
-export function QuoteSelection({ where, insert, focus }: ComposerButtonProps) {
+export function QuoteSelection({ where }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
+	const actions = Composer.useActions();
 	const conversation = where.conversation;
 	const [popup, setPopup] = useState<SelectionPopup | undefined>(undefined);
 
-	const latestInsertRef = useRef(insert);
-	const latestFocusRef = useRef(focus);
+	const latestActionsRef = useRef(actions);
 	const latestPopupRef = useRef(popup);
-	latestInsertRef.current = insert;
-	latestFocusRef.current = focus;
+	latestActionsRef.current = actions;
 	latestPopupRef.current = popup;
 
 	const refresh = useCallback(() => {
@@ -132,8 +133,8 @@ export function QuoteSelection({ where, insert, focus }: ComposerButtonProps) {
 		if (quoted === "") return;
 		window.getSelection()?.removeAllRanges();
 		setPopup(undefined);
-		latestInsertRef.current(quoted);
-		latestFocusRef.current();
+		latestActionsRef.current.insert(quoted, { startLine: true });
+		latestActionsRef.current.focus({ at: "caret" });
 	}, [conversation]);
 
 	useCommand(QuoteSelectedText, popup === undefined ? undefined : quoteNow);
@@ -156,6 +157,7 @@ export function QuoteSelection({ where, insert, focus }: ComposerButtonProps) {
 				data-quote-selection-button=""
 				onClick={quoteNow}
 				onMouseDown={keepSelection}
+				title={t("quoteSelection")}
 				type="button"
 			>
 				<span aria-hidden="true" className={styles.icon}>

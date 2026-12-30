@@ -6,7 +6,9 @@ Tap-to-start / tap-to-stop voice dictation in Pi Roam's composer, backed by any 
 
 - **Composer mic button** (`ComposerParts`, `controls` slot): tap to record, tap again to stop and transcribe, or press `×` to cancel. Inserts transcribed text at the caret without clearing your draft.
 - **Command palette / keybinding**: **Toggle voice dictation** (`rock3r.voice-dictation.toggle`).
-- **Dictation language preference** (**Your Settings → Preferences → Voice dictation**): choose Auto-detect or an explicit language hint.
+- **Dictation preferences** (**Your Settings → Preferences → Voice dictation**):
+  - **Dictation language**: Auto-detect or an explicit language hint.
+  - **Transcript style**: **Clean** (default — strips filler words and repetitions on servers that support `transcript_mode`) or **Verbatim**.
 - **Authenticated server proxy** (`POST /x/rock3r.voice-dictation/transcribe`): keeps the upstream endpoint and credentials strictly on the server.
 
 ## Configuration
@@ -41,4 +43,5 @@ For a server implementing `POST /v1/transcribe?language=...` with a raw `audio/*
 ```
 
 - `token` is optional (omit it for unauthenticated local servers) and accepts either a literal bearer token or a `$ENV_VAR` reference.
+- `transcriptModeParam` *(optional boolean; defaults to `true` for `"raw"`, `false` for `"openai"`)*: set `true` on OpenAI-compatible servers that accept a `transcript_mode` (`clean` / `verbatim`) form field (such as Cohere Transcribe 2).
 - Changes are picked up live without restarting Pi.

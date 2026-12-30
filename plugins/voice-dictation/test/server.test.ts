@@ -72,6 +72,7 @@ describe("evaluateDictationConfig", () => {
 			endpoint: "http://127.0.0.1:8788",
 			protocol: "openai",
 			timeoutMs: DEFAULT_TIMEOUT_MS,
+			transcriptModeParam: false,
 		});
 	});
 
@@ -104,6 +105,7 @@ describe("evaluateDictationConfig", () => {
 			model: "whisper-1",
 			token: "from-env",
 			timeoutMs: 45_000,
+			transcriptModeParam: true,
 		});
 	});
 
@@ -141,6 +143,7 @@ describe("createTranscribeHandler", () => {
 			endpoint: "http://127.0.0.1:8788",
 			protocol: "openai",
 			timeoutMs: 10_000,
+			transcriptModeParam: false,
 		}));
 		const res = await handler(fakeRequest({ audio: Buffer.from("abc") }), fakeCtx("server"));
 		assert.deepEqual(res, { kind: "json", status: 403, value: { error: "forbidden" } });
@@ -157,6 +160,7 @@ describe("createTranscribeHandler", () => {
 		let seenAuth = "";
 		let seenModel = "";
 		let seenLanguage = "";
+		let seenMode = "";
 		let seenFileName = "";
 
 		const mockFetch: typeof fetch = async (input, init) => {
@@ -166,6 +170,7 @@ describe("createTranscribeHandler", () => {
 			const form = init?.body as FormData;
 			seenModel = String(form.get("model") ?? "");
 			seenLanguage = String(form.get("language") ?? "");
+			seenMode = String(form.get("transcript_mode") ?? "");
 			const file = form.get("file") as File;
 			seenFileName = file.name;
 			return new Response(JSON.stringify({ text: "  Hello Pi Roam  " }), {
@@ -181,6 +186,7 @@ describe("createTranscribeHandler", () => {
 				model: "gpt-4o-mini-transcribe",
 				token: "secret-tok",
 				timeoutMs: 10_000,
+				transcriptModeParam: true,
 			}),
 			mockFetch,
 		);
@@ -193,6 +199,7 @@ describe("createTranscribeHandler", () => {
 		assert.equal(seenAuth, "Bearer secret-tok");
 		assert.equal(seenModel, "gpt-4o-mini-transcribe");
 		assert.equal(seenLanguage, "en-US");
+		assert.equal(seenMode, "clean");
 		assert.equal(seenFileName, "dictation.m4a");
 		assert.deepEqual(res, { kind: "json", value: { transcript: "Hello Pi Roam" } });
 	});
@@ -206,14 +213,19 @@ describe("createTranscribeHandler", () => {
 			return new Response(JSON.stringify({ transcript: "Raw mode works" }), { status: 200 });
 		};
 		const handler = createTranscribeHandler(
-			() => ({ endpoint: "http://127.0.0.1:8788", protocol: "raw", timeoutMs: 10_000 }),
+			() => ({
+				endpoint: "http://127.0.0.1:8788",
+				protocol: "raw",
+				timeoutMs: 10_000,
+				transcriptModeParam: true,
+			}),
 			mockFetch,
 		);
 		const res = await handler(
 			fakeRequest({ audio: Buffer.from("opus-bytes"), contentType: "audio/webm;codecs=opus", language: "auto" }),
 			fakeCtx(),
 		);
-		assert.equal(seenUrl, "http://127.0.0.1:8788/v1/transcribe?language=auto");
+		assert.equal(seenUrl, "http://127.0.0.1:8788/v1/transcribe?language=auto&transcript_mode=clean");
 		assert.equal(seenContentType, "audio/webm;codecs=opus");
 		assert.deepEqual(res, { kind: "json", value: { transcript: "Raw mode works" } });
 	});

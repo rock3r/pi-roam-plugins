@@ -16,9 +16,12 @@ import {
 	Dictation,
 	DictationLanguage,
 	type DictationLanguageCode,
+	DictationTranscriptMode,
 	isDictationLanguage,
+	isTranscriptMode,
 	MAX_AUDIO_BYTES,
 	TRANSCRIBE_PATH,
+	type TranscriptMode,
 } from "./contract.ts";
 import { voiceDictationPlugin } from "./plugin.ts";
 
@@ -75,6 +78,7 @@ function buildUpstreamRequest(
 	audio: Buffer,
 	contentType: string,
 	language: DictationLanguageCode,
+	mode: TranscriptMode,
 	signal: AbortSignal | undefined,
 ): { readonly url: string; readonly init: RequestInit } {
 	const headers: Record<string, string> = {};
@@ -84,8 +88,10 @@ function buildUpstreamRequest(
 
 	if (config.protocol === "raw") {
 		headers["content-type"] = contentType;
+		const params = new URLSearchParams({ language });
+		if (config.transcriptModeParam) params.set("transcript_mode", mode);
 		return {
-			url: `${config.endpoint}/v1/transcribe?language=${encodeURIComponent(language)}`,
+			url: `${config.endpoint}/v1/transcribe?${params.toString()}`,
 			init: {
 				method: "POST",
 				headers,
@@ -102,6 +108,9 @@ function buildUpstreamRequest(
 	form.append("model", config.model ?? "whisper-1");
 	if (language !== "auto") {
 		form.append("language", language);
+	}
+	if (config.transcriptModeParam) {
+		form.append("transcript_mode", mode);
 	}
 	return {
 		url: `${config.endpoint}/v1/audio/transcriptions`,
@@ -136,13 +145,15 @@ export function createTranscribeHandler(
 
 		const requestedLang = request.query.get("language")?.trim() ?? "auto";
 		const language: DictationLanguageCode = isDictationLanguage(requestedLang) ? requestedLang : "auto";
+		const requestedMode = request.query.get("mode")?.trim() ?? "clean";
+		const mode: TranscriptMode = isTranscriptMode(requestedMode) ? requestedMode : "clean";
 		const contentType = sanitizeAudioContentType(request.headers.get("content-type"));
 
 		const signals: AbortSignal[] = [AbortSignal.timeout(config.timeoutMs)];
 		if (ctx.abortSignal !== undefined) signals.push(ctx.abortSignal);
 		const signal = signals.length === 1 ? signals[0] : AbortSignal.any(signals);
 
-		const { url, init } = buildUpstreamRequest(config, audio, contentType, language, signal);
+		const { url, init } = buildUpstreamRequest(config, audio, contentType, language, mode, signal);
 
 		let upstream: Response;
 		try {
@@ -187,7 +198,7 @@ export function createTranscribeHandler(
 }
 
 export default defineFacet((host, self) => {
-	self.contribute(Preferences, [DictationLanguage]);
+	self.contribute(Preferences, [DictationLanguage, DictationTranscriptMode]);
 	self.contribute(ConfigFiles, [VoiceDictationFile]);
 
 	host.serve(Dictation, (_params, principal, own) => {
@@ -196,15 +207,18 @@ export default defineFacet((host, self) => {
 		}
 		const signIns = own.get(SignIns, {});
 		return {
-			transcribeUrl: async ({ language }, ctx) => {
+			transcribeUrl: async ({ language, mode }, ctx) => {
 				const caller = ctx.principal;
 				if (caller?.kind !== "person" || caller.signIn === undefined) {
 					throw forbidden("rock3r.voice-dictation: transcription requires a signed-in person");
 				}
 				const { url } = await signIns.urlToken({ signIn: caller.signIn, path: TRANSCRIBE_PATH }, ctx);
 				const lang = language ?? "auto";
+				const transcriptMode = mode ?? "clean";
 				const separator = url.includes("?") ? "&" : "?";
-				return { url: `${url}${separator}language=${encodeURIComponent(lang)}` };
+				return {
+					url: `${url}${separator}language=${encodeURIComponent(lang)}&mode=${encodeURIComponent(transcriptMode)}`,
+				};
 			},
 		};
 	});

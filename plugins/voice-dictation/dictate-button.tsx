@@ -16,7 +16,7 @@ import {
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Dictation, DictationLanguage } from "./contract.ts";
+import { Dictation, DictationLanguage, DictationTranscriptMode } from "./contract.ts";
 import styles from "./dictate-button.module.css";
 import { messages } from "./messages.ts";
 import { voiceDictationPlugin } from "./plugin.ts";
@@ -88,6 +88,7 @@ function stopStream(stream: MediaStream | null): void {
 export function DictateButton({ insert, focus }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
 	const [language] = usePreference(DictationLanguage);
+	const [transcriptMode] = usePreference(DictationTranscriptMode);
 	const dictationHold = useHeld(Dictation, NO_PARAMS, NO_READ);
 	const heldDictation = dictationHold.kind === "ready" ? dictationHold.held : undefined;
 	const action = useAction(heldDictation);
@@ -105,12 +106,14 @@ export function DictateButton({ insert, focus }: ComposerButtonProps) {
 	const latestInsertRef = useRef(insert);
 	const latestFocusRef = useRef(focus);
 	const latestLanguageRef = useRef(language);
+	const latestModeRef = useRef(transcriptMode);
 	const latestHeldRef = useRef(heldDictation);
 	const latestActionRef = useRef(action);
 
 	latestInsertRef.current = insert;
 	latestFocusRef.current = focus;
 	latestLanguageRef.current = language;
+	latestModeRef.current = transcriptMode;
 	latestHeldRef.current = heldDictation;
 	latestActionRef.current = action;
 
@@ -173,8 +176,9 @@ export function DictateButton({ insert, focus }: ComposerButtonProps) {
 					return;
 				}
 				const lang = latestLanguageRef.current;
+				const mode = latestModeRef.current;
 				const minted = await latestActionRef.current.run((ctx) =>
-					held.plain.transcribeUrl({ language: lang }, ctx),
+					held.plain.transcribeUrl({ language: lang, mode }, ctx),
 				);
 				if (!mountedRef.current || controller.signal.aborted) return;
 				if (minted.kind !== "done") {

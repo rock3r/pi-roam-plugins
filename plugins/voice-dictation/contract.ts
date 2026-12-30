@@ -39,6 +39,24 @@ export const DictationLanguage = voiceDictationPlugin.preference<DictationLangua
 	default: "auto",
 });
 
+/** Transcript cleanup modes supported by backends such as Cohere Transcribe 2. */
+export const TRANSCRIPT_MODES = ["clean", "verbatim"] as const;
+
+/** A transcript cleanup mode (`clean` strips filler words/stutters; `verbatim` keeps them). */
+export type TranscriptMode = (typeof TRANSCRIPT_MODES)[number];
+
+/** Whether `value` is a supported transcript mode. */
+export function isTranscriptMode(value: string): value is TranscriptMode {
+	return (TRANSCRIPT_MODES as readonly string[]).includes(value);
+}
+
+/** Per-person transcript mode preference (defaults to `clean`). */
+export const DictationTranscriptMode = voiceDictationPlugin.preference<TranscriptMode>("transcript-mode", {
+	version: 1,
+	schema: oneOf(...TRANSCRIPT_MODES),
+	default: "clean",
+});
+
 /**
  * RPC contract used by the composer button to obtain a single-use signed URL for uploading audio to
  * `POST /x/rock3r.voice-dictation/transcribe`.
@@ -48,6 +66,12 @@ export const Dictation = voiceDictationPlugin.remote("dictation", {
 	params: {},
 	hostAddress: () => Server(),
 	methods: {
-		transcribeUrl: method(obj({ language: opt(oneOf(...DICTATION_LANGUAGES)) }), obj({ url: str() })),
+		transcribeUrl: method(
+			obj({
+				language: opt(oneOf(...DICTATION_LANGUAGES)),
+				mode: opt(oneOf(...TRANSCRIPT_MODES)),
+			}),
+			obj({ url: str() }),
+		),
 	},
 });

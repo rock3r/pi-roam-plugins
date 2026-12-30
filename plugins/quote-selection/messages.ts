@@ -5,7 +5,7 @@ import { quoteSelectionPlugin } from "./plugin.ts";
 export const messages = quoteSelectionPlugin.messages({
 	en: {
 		quote: "Quote",
-		quoteSelection: "Quote selected text",
+		quoteSelection: "Quote selected text (Alt+R)",
 		commandTitle: "Quote selected text",
 	},
 });

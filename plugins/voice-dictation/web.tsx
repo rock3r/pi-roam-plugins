@@ -6,9 +6,9 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { command } from "@earendil-works/pi-roam/v1/web";
 import { preferenceView } from "@earendil-works/pi-roam/v1/web/preferences";
 import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { DictationLanguage } from "./contract.ts";
+import { DictationLanguage, DictationTranscriptMode } from "./contract.ts";
 import { DictateButton, ToggleDictation } from "./dictate-button.tsx";
-import { LanguagePicker } from "./language-picker.tsx";
+import { LanguagePicker, TranscriptModePicker } from "./language-picker.tsx";
 import { messages } from "./messages.ts";
 import { voiceDictationPlugin } from "./plugin.ts";
 
@@ -26,5 +26,12 @@ export default defineFacet((_host, self) => {
 		title: messages.message("languageTitle"),
 		description: messages.message("languageDescription"),
 		component: LanguagePicker,
+	});
+	preferenceView(self, {
+		preference: DictationTranscriptMode,
+		group: messages.message("preferenceGroup"),
+		title: messages.message("transcriptModeTitle"),
+		description: messages.message("transcriptModeDescription"),
+		component: TranscriptModePicker,
 	});
 });

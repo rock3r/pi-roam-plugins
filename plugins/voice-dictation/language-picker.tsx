@@ -6,7 +6,7 @@ import {
 	type PreferenceControlProps,
 	usePreference,
 } from "@earendil-works/pi-roam/v1/web/preferences";
-import { DICTATION_LANGUAGES, DictationLanguage } from "./contract.ts";
+import { DICTATION_LANGUAGES, DictationLanguage, DictationTranscriptMode, TRANSCRIPT_MODES } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** Picks the language hint sent to the speech-to-text server (saved immediately for this person). */
@@ -22,6 +22,24 @@ export function LanguagePicker(named: PreferenceControlProps) {
 				label: t("languageOption", code),
 			}))}
 			value={language}
+			{...named}
+		/>
+	);
+}
+
+/** Picks clean vs verbatim transcript style (saved immediately for this person). */
+export function TranscriptModePicker(named: PreferenceControlProps) {
+	const [mode, setMode] = usePreference(DictationTranscriptMode);
+	const { t } = useMessages(messages);
+	return (
+		<PreferenceChoice
+			data={{ "data-preference-choice": DictationTranscriptMode.name }}
+			onPick={setMode}
+			options={TRANSCRIPT_MODES.map((value) => ({
+				value,
+				label: t("transcriptModeOption", value),
+			}))}
+			value={mode}
 			{...named}
 		/>
 	);

@@ -9,6 +9,7 @@
 	"type": "module",
 	"exports": {
 		"./compaction-limit/contract": "./plugins/compaction-limit/contract.ts",
+		"./pi-provider-bridge/contract": "./plugins/pi-provider-bridge/contract.ts",
 		"./voice-dictation/contract": "./plugins/voice-dictation/contract.ts"
 	},
 	"repository": {

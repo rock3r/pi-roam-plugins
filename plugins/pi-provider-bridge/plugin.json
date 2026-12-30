@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rock3r.pi-provider-bridge",
+	"version": "0.1.0",
+	"title": "Pi provider bridge",
+	"description": "Generic wrapper that loads any Pi coding-agent provider extension configured on this Pi and bridges its sign-in, models, and streaming API into Pi Roam.",
+	"requires": ["pi.auth", "pi.providers", "pi.secrets", "pi.harness"]
+}
