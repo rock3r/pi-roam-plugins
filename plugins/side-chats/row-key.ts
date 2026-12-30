@@ -1,31 +1,10 @@
-// Pure parsing of transcript row keys into their message type and identifiers.
-
-/** Parsed transcript row key. */
-export type ParsedRowKey =
-	| { readonly kind: "user"; readonly entryId: number }
-	| { readonly kind: "answer"; readonly answerAt: number; readonly entryId?: number };
+// Pure parsing of transcript prompt row keys into their entry id.
 
 /**
- * Parses a transcript row's `data-row-key`:
- * - `e:<entryId>`: a user prompt / entry row (its entry id).
- * - `a:<timestamp>` or `a:<timestamp>:<entryId>`: an answer row (its message timestamp and optional entry id).
+ * Parses a user prompt row's `data-row-key` (`e:<entryId>`) into its entry id, or `undefined` for any other row.
  */
-export function parseRowKey(key: string): ParsedRowKey | undefined {
-	if (key.startsWith("e:")) {
-		const entryId = Number(key.slice(2));
-		return Number.isSafeInteger(entryId) && entryId > 0 ? { kind: "user", entryId } : undefined;
-	}
-	if (key.startsWith("a:")) {
-		const parts = key.split(":");
-		const answerAt = Number(parts[1]);
-		if (!Number.isFinite(answerAt)) return undefined;
-		if (parts[2] !== undefined) {
-			const entryId = Number(parts[2]);
-			return Number.isSafeInteger(entryId) && entryId > 0
-				? { kind: "answer", answerAt, entryId }
-				: { kind: "answer", answerAt };
-		}
-		return { kind: "answer", answerAt };
-	}
-	return undefined;
+export function parsePromptRowKey(key: string): number | undefined {
+	if (!key.startsWith("e:")) return undefined;
+	const entryId = Number(key.slice(2));
+	return Number.isSafeInteger(entryId) && entryId > 0 ? entryId : undefined;
 }

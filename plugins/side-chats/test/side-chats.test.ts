@@ -1,28 +1,20 @@
-// Tests for side-chats pure helpers: row-key parsing, name selection, and main-thread formatting.
+// Tests for side-chats pure helpers: prompt row-key parsing, name selection, and main-thread formatting.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { chooseSideChatName, formatSideChatToMain, MAIN_NAME, SIDE_CHAT_POLICY } from "../policy.ts";
-import { parseRowKey } from "../row-key.ts";
+import { parsePromptRowKey } from "../row-key.ts";
 
-describe("parseRowKey", () => {
-	it("parses user entry rows", () => {
-		assert.deepEqual(parseRowKey("e:42"), { kind: "user", entryId: 42 });
+describe("parsePromptRowKey", () => {
+	it("parses user prompt entry rows", () => {
+		assert.equal(parsePromptRowKey("e:42"), 42);
 	});
 
-	it("parses answer rows with and without duplicate entry suffix", () => {
-		assert.deepEqual(parseRowKey("a:1730000000000"), { kind: "answer", answerAt: 1730000000000 });
-		assert.deepEqual(parseRowKey("a:1730000000000:99"), {
-			kind: "answer",
-			answerAt: 1730000000000,
-			entryId: 99,
-		});
-	});
-
-	it("rejects unrelated or malformed keys", () => {
-		assert.equal(parseRowKey("x:1"), undefined);
-		assert.equal(parseRowKey("a:notanumber"), undefined);
-		assert.equal(parseRowKey("e:abc"), undefined);
+	it("rejects answer rows and unrelated keys", () => {
+		assert.equal(parsePromptRowKey("a:1730000000000"), undefined);
+		assert.equal(parsePromptRowKey("a:1730000000000:99"), undefined);
+		assert.equal(parsePromptRowKey("x:1"), undefined);
+		assert.equal(parsePromptRowKey("e:abc"), undefined);
 	});
 });
 
@@ -49,10 +41,10 @@ describe("formatSideChatToMain", () => {
 });
 
 describe("SIDE_CHAT_POLICY", () => {
-	it("states reference-only inherited history, no sub-agents, and non-mutating default", () => {
+	it("states reference-only inherited history and non-mutating default without banning sub-agents", () => {
 		assert.match(SIDE_CHAT_POLICY, /side conversation/i);
 		assert.match(SIDE_CHAT_POLICY, /reference context only/i);
-		assert.match(SIDE_CHAT_POLICY, /Sub-agents are off-limits/i);
 		assert.match(SIDE_CHAT_POLICY, /Do not modify files/i);
+		assert.doesNotMatch(SIDE_CHAT_POLICY, /off-limits/i);
 	});
 });

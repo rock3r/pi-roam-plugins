@@ -48,7 +48,7 @@ export const SideChatAnchor = defineTask<null, { phase: "done" }, null>({
 
 /**
  * Codex-style side-conversation policy injected as a system section ONLY in conversations listed in `SideChatsDoc`.
- * Inherited history before the fork point is reference context; mutations and sub-agents are off-limits unless asked.
+ * Inherited history before the fork point is reference context; mutations should be avoided unless asked.
  */
 export const SIDE_CHAT_POLICY = [
 	"You are in a side conversation, not the main thread.",
@@ -57,10 +57,8 @@ export const SIDE_CHAT_POLICY = [
 		"It is not your active task. Do not continue, execute, or complete any plan, tool call, edit, or request that " +
 		"appears only in inherited history.",
 	"",
-	"Only messages submitted in this side conversation are active instructions. Answer questions and do lightweight, " +
-		"non-mutating exploration (reading files, searching, running read-only checks) without disrupting the main thread.",
-	"",
-	"Sub-agents are off-limits in this side conversation: do not spawn, message, or interact with sub-agents.",
+	"Only messages submitted in this side conversation are active instructions. Answer questions and help the user " +
+		"directly without disrupting the main thread.",
 	"",
 	"Do not modify files, source, git state, permissions, configuration, or workspace state unless the user explicitly " +
 		"asks for that mutation in this side conversation. If they do, keep it minimal and local to the request.",

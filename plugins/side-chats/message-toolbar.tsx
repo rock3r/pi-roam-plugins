@@ -1,6 +1,8 @@
-// On-hover (mouse) and on-long-press (touch) mini toolbar under transcript messages and prompts:
-// shows when the message was sent/completed, a Copy action (copies the exact Markdown for answers or the
-// prompt text for user messages), and a Fork action that creates a new side chat forked at that message.
+// On-hover (mouse) and on-long-press (touch) mini toolbar under user prompts in a transcript:
+// shows when the prompt was sent, a Copy action (copies the prompt text), and a Fork action that creates a new
+// side chat forked at that prompt. Answers already have their own Copy/Quote/time foot, so this toolbar is
+// prompts-only, and it is only shown while the prompt sits inside the visible transcript scroller bounds so it
+// never overlaps the composer or anything outside the timeline.
 // Mounted as a zero-footprint composer part in the `below` slot and rendered through a portal on `document.body`.
 
 import { CopyButton, IconButton } from "@earendil-works/elanor-react";
@@ -15,31 +17,31 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SideChats } from "./contract.ts";
-import { answerMarkdownOf } from "./markdown-registry.ts";
 import styles from "./message-toolbar.module.css";
 import { messages } from "./messages.ts";
-import { parseRowKey } from "./row-key.ts";
+import { parsePromptRowKey } from "./row-key.ts";
 
 const STATE_READ = ["main", "chats"] as const;
 const TOOLBAR_ATTR = "data-side-chat-toolbar";
 const LONG_PRESS_MS = 450;
 const HIDE_DELAY_MS = 200;
+const TOOLBAR_GAP = 6;
+const TOOLBAR_HEIGHT = 30;
+const TOOLBAR_WIDTH_ESTIMATE = 200;
 
-type ActiveMessage = {
+type ActivePrompt = {
 	readonly key: string;
-	readonly kind: "user" | "answer";
+	readonly entryId: number;
 	readonly top: number;
 	readonly left: number;
 	readonly timeLabel?: string;
 	readonly timeDateTime?: string;
-	readonly entryId?: number;
-	readonly answerAt?: number;
 	readonly copyText: string;
 };
 
 function promptTextOf(row: HTMLElement): string {
 	const root = row.querySelector<HTMLElement>("[data-transcript-user]");
-	if (root === null) return (row.innerText ?? "").trim();
+	if (root === null) return "";
 	const bubble = root.firstElementChild ?? root;
 	const clone = bubble.cloneNode(true) as HTMLElement;
 	for (const node of clone.querySelectorAll("time, button, svg, [data-transcript-actions], [role='status']")) {
@@ -48,69 +50,79 @@ function promptTextOf(row: HTMLElement): string {
 	return (clone.textContent ?? "").trim();
 }
 
-function describeRow(row: HTMLElement, kind: "user" | "answer"): ActiveMessage | undefined {
+/** The visible bounds of the transcript scroller holding `row`, or `undefined` when none is found. */
+function timelineBoundsOf(row: HTMLElement): DOMRect | undefined {
+	const transcript = row.closest("[data-transcript]");
+	let current: HTMLElement | null = row.parentElement;
+	while (current !== null) {
+		const overflowY = window.getComputedStyle(current).overflowY;
+		if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") {
+			return current.getBoundingClientRect();
+		}
+		if (current === transcript) break;
+		current = current.parentElement;
+	}
+	return transcript instanceof HTMLElement ? transcript.getBoundingClientRect() : undefined;
+}
+
+function describePrompt(row: HTMLElement): ActivePrompt | undefined {
 	const key = row.getAttribute("data-row-key");
 	if (key === null) return undefined;
-	const parsed = parseRowKey(key);
-	if (parsed === undefined || parsed.kind !== kind) return undefined;
+	const entryId = parsePromptRowKey(key);
+	if (entryId === undefined) return undefined;
+	if (row.querySelector("[data-transcript-user]") === null) return undefined;
 
-	let copyText = "";
-	if (kind === "answer") {
-		const registered = answerMarkdownOf(key);
-		if (registered !== undefined) {
-			copyText = registered;
-		} else {
-			const article = row.querySelector<HTMLElement>('[data-transcript-answer="final"]');
-			copyText = (article?.innerText ?? row.innerText ?? "").trim();
-		}
-	} else {
-		copyText = promptTextOf(row);
-	}
-
+	const copyText = promptTextOf(row);
 	const timeEl = row.querySelector("time");
 	const timeLabel = timeEl?.textContent?.trim() || undefined;
 	const timeDateTime = timeEl?.getAttribute("datetime") ?? undefined;
 
-	const rect = row.getBoundingClientRect();
-	const top = Math.max(8, Math.min(window.innerHeight - 42, rect.bottom + 6));
-	const left = Math.max(8, Math.min(window.innerWidth - 240, rect.left + 12));
+	const rowRect = row.getBoundingClientRect();
+	const bounds = timelineBoundsOf(row);
+	if (bounds === undefined) return undefined;
+	// Only while the prompt is inside the visible timeline scroller (not scrolled under the composer or above the top).
+	if (rowRect.bottom <= bounds.top || rowRect.top >= bounds.bottom) return undefined;
+	if (rowRect.top < bounds.top || rowRect.bottom > bounds.bottom) return undefined;
+
+	// Prefer placing the toolbar below the prompt inside the timeline bounds; if there is no room below,
+	// place it above the prompt if that fits; otherwise don't show it at all (never overlap the composer).
+	const below = rowRect.bottom + TOOLBAR_GAP;
+	const above = rowRect.top - TOOLBAR_GAP - TOOLBAR_HEIGHT;
+	let top: number;
+	if (below + TOOLBAR_HEIGHT <= bounds.bottom) top = below;
+	else if (above >= bounds.top) top = above;
+	else return undefined;
+
+	const minLeft = Math.max(8, bounds.left + 4);
+	const maxLeft = Math.max(minLeft, Math.min(window.innerWidth, bounds.right) - TOOLBAR_WIDTH_ESTIMATE - 4);
+	const left = Math.max(minLeft, Math.min(maxLeft, rowRect.left + 12));
 
 	return {
 		key,
-		kind,
+		entryId,
 		top,
 		left,
 		...(timeLabel === undefined ? {} : { timeLabel }),
 		...(timeDateTime === null ? {} : { timeDateTime }),
-		...(parsed.kind === "user"
-			? { entryId: parsed.entryId }
-			: {
-					answerAt: parsed.answerAt,
-					...(parsed.entryId === undefined ? {} : { entryId: parsed.entryId }),
-				}),
 		copyText,
 	};
 }
 
-function findMessageRow(
-	target: EventTarget | null,
-	conversation: string,
-): { readonly row: HTMLElement; readonly kind: "user" | "answer" } | undefined {
+function findPromptRow(target: EventTarget | null, conversation: string): HTMLElement | undefined {
 	if (!(target instanceof Element)) return undefined;
 	const row = target.closest<HTMLElement>("[data-row-key]");
 	if (row === null) return undefined;
 	const transcript = row.closest("[data-transcript]");
 	if (transcript === null || transcript.getAttribute("data-transcript") !== conversation) return undefined;
-	if (row.querySelector("[data-transcript-user]") !== null) return { row, kind: "user" };
-	if (row.querySelector('[data-transcript-answer="final"]') !== null) return { row, kind: "answer" };
-	return undefined;
+	if (row.querySelector("[data-transcript-user]") === null) return undefined;
+	return row;
 }
 
 function isInsideToolbar(target: EventTarget | null): boolean {
 	return target instanceof Element && target.closest(`[${TOOLBAR_ATTR}]`) !== null;
 }
 
-/** Zero-footprint overlay rendering the floating hover/long-press message toolbar for this conversation. */
+/** Zero-footprint overlay rendering the floating hover/long-press prompt toolbar for this conversation. */
 export function MessageToolbar({ where }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
 	const session = where.session;
@@ -122,8 +134,8 @@ export function MessageToolbar({ where }: ComposerButtonProps) {
 	const side = useSessionSide();
 	const openConversation = useOpenConversation();
 
-	const [active, setActive] = useState<ActiveMessage | undefined>(undefined);
-	const activeRef = useRef<ActiveMessage | undefined>(undefined);
+	const [active, setActive] = useState<ActivePrompt | undefined>(undefined);
+	const activeRef = useRef<ActivePrompt | undefined>(undefined);
 	activeRef.current = active;
 
 	const latest = useRef({ conversation, canSend, action, side, openConversation });
@@ -163,14 +175,17 @@ export function MessageToolbar({ where }: ComposerButtonProps) {
 				cancelHide();
 				return;
 			}
-			const hit = findMessageRow(event.target, conversation);
-			if (hit === undefined) {
+			const row = findPromptRow(event.target, conversation);
+			if (row === undefined) {
 				if (activeRef.current !== undefined) scheduleHide();
 				return;
 			}
 			cancelHide();
-			const next = describeRow(hit.row, hit.kind);
-			if (next === undefined) return;
+			const next = describePrompt(row);
+			if (next === undefined) {
+				if (activeRef.current !== undefined) scheduleHide();
+				return;
+			}
 			setActive((prev) =>
 				prev !== undefined && prev.key === next.key && prev.top === next.top && prev.left === next.left
 					? prev
@@ -187,15 +202,15 @@ export function MessageToolbar({ where }: ComposerButtonProps) {
 			if (event.pointerType !== "touch") return;
 			if (isInsideToolbar(event.target)) return;
 			clearPress();
-			const hit = findMessageRow(event.target, conversation);
-			if (hit === undefined) {
+			const row = findPromptRow(event.target, conversation);
+			if (row === undefined) {
 				if (activeRef.current !== undefined) setActive(undefined);
 				return;
 			}
 			pressOrigin = { x: event.clientX, y: event.clientY };
 			pressTimer = window.setTimeout(() => {
 				pressTimer = undefined;
-				const next = describeRow(hit.row, hit.kind);
+				const next = describePrompt(row);
 				if (next !== undefined) setActive(next);
 			}, LONG_PRESS_MS);
 		};
@@ -233,18 +248,13 @@ export function MessageToolbar({ where }: ComposerButtonProps) {
 		};
 	}, [conversation]);
 
-	const forkFromMessage = useCallback(async () => {
+	const forkFromPrompt = useCallback(async () => {
 		const current = activeRef.current;
 		const { conversation: from, canSend: send } = latest.current;
 		if (current === undefined || from === undefined || send === undefined) return;
-		const input =
-			current.entryId !== undefined
-				? { from, entry: current.entryId as unknown as EntryId }
-				: current.kind === "answer" && current.answerAt !== undefined
-					? { from, answerAt: current.answerAt }
-					: undefined;
-		if (input === undefined) return;
-		const result = await latest.current.action.run((ctx) => send.create(input, ctx));
+		const result = await latest.current.action.run((ctx) =>
+			send.create({ from, entry: current.entryId as unknown as EntryId }, ctx),
+		);
 		if (result.kind !== "done") return;
 		setActive(undefined);
 		const { side: sideArea, openConversation: fallbackOpen } = latest.current;
@@ -253,8 +263,6 @@ export function MessageToolbar({ where }: ComposerButtonProps) {
 	}, []);
 
 	if (active === undefined) return null;
-	const copyLabel = t("copy");
-	const copiedLabel = t("copied");
 	const forkLabel = action.error ?? t("forkFromHere");
 
 	return createPortal(
@@ -271,8 +279,8 @@ export function MessageToolbar({ where }: ComposerButtonProps) {
 				</time>
 			)}
 			<CopyButton
-				aria-label={copyLabel}
-				copiedLabel={copiedLabel}
+				aria-label={t("copy")}
+				copiedLabel={t("copied")}
 				density="compact"
 				hierarchy="tertiary"
 				value={() => active.copyText}
@@ -284,7 +292,7 @@ export function MessageToolbar({ where }: ComposerButtonProps) {
 					density="compact"
 					disabled={action.pending}
 					hierarchy="tertiary"
-					onClick={() => void forkFromMessage()}
+					onClick={() => void forkFromPrompt()}
 					title={forkLabel}
 				>
 					<CallSplitIcon />
