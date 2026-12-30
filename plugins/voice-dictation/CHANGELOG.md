@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Added zero-backend in-browser dictation fallback using a vendored, URL-patched copy of TinyASR WebAssembly (`tinyasr-web`, Apache-2.0): runs whenever no server backend is configured, with download progress shown while a language pack loads.
+
 ## [0.1.0]
 
 - Added tap-to-start / tap-to-stop voice dictation button in the composer (`ComposerParts`, `controls` slot).

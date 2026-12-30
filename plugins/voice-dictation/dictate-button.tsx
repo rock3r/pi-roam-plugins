@@ -16,15 +16,64 @@ import {
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Dictation, DictationLanguage, DictationModel, DictationTranscriptMode } from "./contract.ts";
+import {
+	Dictation,
+	DictationLanguage,
+	type DictationLanguageCode,
+	DictationModel,
+	DictationTranscriptMode,
+} from "./contract.ts";
 import styles from "./dictate-button.module.css";
 import { messages } from "./messages.ts";
 import { voiceDictationPlugin } from "./plugin.ts";
+import { configure as configureTinyAsr, transcribe as transcribeTinyAsr } from "./tinyasr/tinyasr-web.js";
 
 type Phase = "idle" | "recording" | "transcribing";
 
-const NO_READ = [] as const;
+const DICTATION_READ = ["configured"] as const;
 const NO_PARAMS = {} as const;
+
+const TINY_LANG_BY_DICTATION: Readonly<Record<DictationLanguageCode, string>> = {
+	auto: "",
+	"en-US": "en",
+	"it-IT": "it",
+	"de-DE": "de",
+	"fr-FR": "fr",
+	"es-ES": "es",
+	"pt-BR": "pt",
+	"nl-NL": "nl",
+	"ja-JP": "ja",
+	"zh-CN": "zh",
+};
+
+/** Maps the dictation preference (or browser UI language for `auto`) to a TinyASR language code. */
+function tinyAsrLanguage(code: DictationLanguageCode): string {
+	const fixed = TINY_LANG_BY_DICTATION[code];
+	if (fixed !== "") return fixed;
+	const ui = (typeof navigator !== "undefined" ? navigator.language : "en").split("-")[0]?.toLowerCase() ?? "";
+	return ui !== "" ? ui : "en";
+}
+
+let tinyAsrConfigured = false;
+
+/** Configures the vendored TinyASR engine once (single-threaded; wasm/model URLs are baked into the vendored bundle). */
+function ensureTinyAsrConfigured(): void {
+	if (tinyAsrConfigured) return;
+	tinyAsrConfigured = true;
+	try {
+		configureTinyAsr({ threads: 1 });
+	} catch {
+		// Already configured by an earlier call after a dispose.
+	}
+}
+
+function tinyAsrErrorCode(error: unknown): string {
+	if (error !== null && typeof error === "object" && "code" in error) {
+		const code = (error as { readonly code?: unknown }).code;
+		if (typeof code === "string") return code;
+	}
+	return "";
+}
 
 const PREFERRED_MIME_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"] as const;
 
@@ -90,11 +139,12 @@ export function DictateButton({ insert, focus }: ComposerButtonProps) {
 	const [language] = usePreference(DictationLanguage);
 	const [transcriptMode] = usePreference(DictationTranscriptMode);
 	const [selectedModel] = usePreference(DictationModel);
-	const dictationHold = useHeld(Dictation, NO_PARAMS, NO_READ);
+	const dictationHold = useHeld(Dictation, NO_PARAMS, DICTATION_READ);
 	const heldDictation = dictationHold.kind === "ready" ? dictationHold.held : undefined;
 	const action = useAction(heldDictation);
 	const [phase, setPhase] = useState<Phase>("idle");
 	const [elapsedSeconds, setElapsedSeconds] = useState(0);
+	const [progressText, setProgressText] = useState<string | undefined>(undefined);
 	const [errorText, setErrorText] = useState<string | undefined>(undefined);
 
 	const anchorRef = useRef<HTMLSpanElement | null>(null);
@@ -161,6 +211,40 @@ export function DictateButton({ insert, focus }: ComposerButtonProps) {
 		return () => window.clearTimeout(timer);
 	}, [errorText]);
 
+	/** Transcribes `blob` entirely in the browser with TinyASR (WASM), used when no server backend is configured. */
+	const transcribeLocally = useCallback(
+		async (blob: Blob, controller: AbortController): Promise<string | undefined> => {
+			ensureTinyAsrConfigured();
+			const requested = tinyAsrLanguage(latestLanguageRef.current);
+			const run = async (lang: string) =>
+				transcribeTinyAsr(blob, {
+					lang,
+					signal: controller.signal,
+					onProgress: (progress) => {
+						if (!mountedRef.current) return;
+						if (progress.phase === "download") {
+							setProgressText(t("downloadProgress", Math.round(progress.progress * 100)));
+						} else {
+							setProgressText(t("transcribingLocal"));
+						}
+					},
+				});
+			try {
+				const result = await run(requested);
+				return result.text.trim();
+			} catch (error) {
+				if (controller.signal.aborted) return undefined;
+				// A UI language without a local model falls back to English instead of failing.
+				if (tinyAsrErrorCode(error) === "unsupported-language" && requested !== "en") {
+					const result = await run("en");
+					return result.text.trim();
+				}
+				throw error;
+			}
+		},
+		[t],
+	);
+
 	const transcribeBlob = useCallback(
 		async (blob: Blob, mimeType: string) => {
 			if (!mountedRef.current) return;
@@ -174,8 +258,16 @@ export function DictateButton({ insert, focus }: ComposerButtonProps) {
 			abortFetchRef.current = controller;
 			try {
 				const held = latestHeldRef.current;
-				if (held === undefined) {
-					setErrorText(t("errorFailed"));
+				// Zero-backend mode: when no server transcription backend is configured, run TinyASR locally in the browser.
+				if (held === undefined || !held.data.configured) {
+					const transcript = await transcribeLocally(blob, controller);
+					if (!mountedRef.current || controller.signal.aborted) return;
+					if (transcript === undefined || transcript === "") {
+						setErrorText(t("errorEmpty"));
+						return;
+					}
+					latestInsertRef.current(transcript);
+					latestFocusRef.current();
 					return;
 				}
 				const lang = latestLanguageRef.current;
@@ -206,8 +298,17 @@ export function DictateButton({ insert, focus }: ComposerButtonProps) {
 					} catch {
 						// Non-JSON error body.
 					}
-					if (code === "not_configured") setErrorText(t("errorNotConfigured"));
-					else if (code === "unreachable") setErrorText(t("errorUnreachable"));
+					if (code === "not_configured") {
+						// No backend after all: fall back to the in-browser TinyASR engine.
+						const transcript = await transcribeLocally(blob, controller);
+						if (!mountedRef.current || controller.signal.aborted) return;
+						if (transcript === undefined || transcript === "") {
+							setErrorText(t("errorNotConfigured"));
+							return;
+						}
+						latestInsertRef.current(transcript);
+						latestFocusRef.current();
+					} else if (code === "unreachable") setErrorText(t("errorUnreachable"));
 					else if (code === "auth_failed") setErrorText(t("errorAuth"));
 					else setErrorText(t("errorFailed"));
 					return;
@@ -224,13 +325,23 @@ export function DictateButton({ insert, focus }: ComposerButtonProps) {
 			} catch (error) {
 				if (!mountedRef.current) return;
 				if (error instanceof DOMException && error.name === "AbortError") return;
-				setErrorText(t("errorUnreachable"));
+				if (controller.signal.aborted) return;
+				const code = tinyAsrErrorCode(error);
+				if (code === "download-failed") setErrorText(t("errorLocalDownload"));
+				else if (code === "decode-failed") setErrorText(t("errorLocalDecode"));
+				else if (code === "unsupported-language") setErrorText(t("errorLocalUnsupported"));
+				else if (code === "engine-failed") setErrorText(t("errorLocalEngine"));
+				else if (code !== "") setErrorText(t("errorLocalEngine"));
+				else setErrorText(t("errorUnreachable"));
 			} finally {
 				if (abortFetchRef.current === controller) abortFetchRef.current = null;
-				if (mountedRef.current) setPhase("idle");
+				if (mountedRef.current) {
+					setPhase("idle");
+					setProgressText(undefined);
+				}
 			}
 		},
-		[t],
+		[t, transcribeLocally],
 	);
 
 	const startRecording = useCallback(async () => {
@@ -420,7 +531,7 @@ export function DictateButton({ insert, focus }: ComposerButtonProps) {
 						render={
 							<IconButton
 								aria-busy="true"
-								aria-label={t("transcribing")}
+								aria-label={progressText ?? t("transcribing")}
 								data-voice-dictation="transcribing"
 								density="default"
 								hierarchy="tertiary"
@@ -432,7 +543,7 @@ export function DictateButton({ insert, focus }: ComposerButtonProps) {
 					</Tooltip.Trigger>
 					<Tooltip.Portal>
 						<Tooltip.Positioner side="top">
-							<Tooltip.Popup>{t("transcribing")}</Tooltip.Popup>
+							<Tooltip.Popup>{progressText ?? t("transcribing")}</Tooltip.Popup>
 						</Tooltip.Positioner>
 					</Tooltip.Portal>
 				</Tooltip.Root>

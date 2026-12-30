@@ -6,6 +6,7 @@ Tap-to-start / tap-to-stop voice dictation in Pi Roam's composer, backed by any 
 
 - **Composer mic button** (`ComposerParts`, `controls` slot): tap to record, tap again to stop and transcribe, or press `×` to cancel. Inserts transcribed text at the caret without clearing your draft.
 - **Command palette / keybinding**: **Toggle voice dictation** (`rock3r.voice-dictation.toggle`).
+- **Zero-backend in-browser fallback**: when no transcription server is configured (or the server answers `not_configured`), dictation runs locally in the browser with [TinyASR](https://github.com/dkaraush/tinyasr) WebAssembly. No audio leaves the device; the first use of a language downloads a ~35 MB model pack into the browser's Cache Storage. English, Italian, Spanish, Portuguese, German, French, Dutch, Japanese, Chinese and ~70 more languages are supported.
 - **Dictation preferences** (**Your Settings → Preferences → Voice dictation**):
   - **Dictation language**: Auto-detect or an explicit language hint.
   - **Transcript style**: **Clean** (default — strips filler words and repetitions on servers that support `transcript_mode`) or **Verbatim**.

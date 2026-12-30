@@ -23,10 +23,12 @@ import {
 	isDictationLanguage,
 	isTranscriptMode,
 	MAX_AUDIO_BYTES,
+	TINYASR_PATH,
 	TRANSCRIBE_PATH,
 	type TranscriptMode,
 } from "./contract.ts";
 import { voiceDictationPlugin } from "./plugin.ts";
+import { serveTinyAsrModel, serveTinyAsrWasm } from "./tinyasr.server.ts";
 
 export type DiscoveredModel = Static<typeof DictationModelInfo>;
 
@@ -460,6 +462,17 @@ export default defineFacet((host, self) => {
 						() => currentCapabilities,
 					),
 				},
+				[`GET ${TINYASR_PATH}/:file`]: {
+					public: true,
+					handler: async (request) => serveTinyAsrWasm(request.params.file ?? ""),
+				},
+				[`GET ${TINYASR_PATH}/models/:file`]: {
+					public: true,
+					handler: async (request) => serveTinyAsrModel(request.params.file ?? ""),
+				},
+			},
+			csp: {
+				"worker-src": ["blob:"],
 			},
 		});
 	});

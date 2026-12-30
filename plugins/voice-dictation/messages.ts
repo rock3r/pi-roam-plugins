@@ -48,6 +48,12 @@ export const messages = voiceDictationPlugin.messages({
 		errorFailed: "Transcription failed. Try again.",
 		errorEmpty: "No speech detected.",
 		errorRecording: "Recording failed. Check microphone permissions.",
+		errorLocalDownload: "Could not download the on-device speech model.",
+		errorLocalDecode: "This browser could not decode the recording.",
+		errorLocalUnsupported: "No on-device speech model supports this language.",
+		errorLocalEngine: "The on-device speech engine could not start.",
+		downloadProgress: (percent: number) => `Downloading on-device model… ${percent}%`,
+		transcribingLocal: "Transcribing on-device…",
 		dismiss: "Dismiss",
 	},
 });

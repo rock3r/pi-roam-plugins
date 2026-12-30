@@ -7,6 +7,9 @@ import { voiceDictationPlugin } from "./plugin.ts";
 /** Authenticated HTTP route on the Pi server that forwards audio to the configured STT server. */
 export const TRANSCRIBE_PATH = voiceDictationPlugin.route("transcribe");
 
+/** Base path of the in-browser TinyASR assets (WASM and model proxies). */
+export const TINYASR_PATH = voiceDictationPlugin.route("tinyasr");
+
 /** Maximum audio upload size accepted for a single dictation recording (25 MiB). */
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 

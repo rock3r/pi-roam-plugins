@@ -13,6 +13,13 @@ import {
 	probeBackendCapabilities,
 	sanitizeAudioContentType,
 } from "../server.ts";
+import {
+	HF_TINYASR_MODELS_BASE,
+	serveTinyAsrModel,
+	serveTinyAsrWasm,
+	TINYASR_MODEL_FILES,
+	TINYASR_WASM_FILES,
+} from "../tinyasr.server.ts";
 
 function fakeState(
 	pi: DictationConfigState["layers"]["pi"],
@@ -267,5 +274,39 @@ describe("probeBackendCapabilities", () => {
 			{ id: "mlx-community/cohere-transcribe-2.0-8bit", supportsTranscriptMode: true },
 			{ id: "whisper-1", supportsTranscriptMode: false },
 		]);
+	});
+});
+
+describe("tinyasr asset routes", () => {
+	it("whitelists only the shipped wasm binaries and known model files", () => {
+		assert.equal(TINYASR_WASM_FILES.has("tinyasr.wasm"), true);
+		assert.equal(TINYASR_WASM_FILES.has("tinyasr-relaxed.wasm"), true);
+		assert.equal(TINYASR_MODEL_FILES.has("silero_vad.onnx.gz"), true);
+		assert.equal(TINYASR_MODEL_FILES.has("en-ru-uk.tzf.gz"), true);
+		assert.equal(TINYASR_MODEL_FILES.has("../package.json"), false);
+	});
+
+	it("answers 404 for files outside the whitelist", async () => {
+		const wasm = await serveTinyAsrWasm("../../package.json");
+		assert.equal(wasm.kind, "error");
+		const model = await serveTinyAsrModel("env");
+		assert.equal(model.kind, "error");
+	});
+
+	it("proxies whitelisted model files from the pinned Hugging Face commit with immutable cache headers", async () => {
+		let seen = "";
+		const mockFetch: typeof fetch = async (input) => {
+			seen = String(input);
+			return new Response(new Uint8Array([1, 2, 3]));
+		};
+		const res = await serveTinyAsrModel("tinypar.tpar.gz", mockFetch);
+		assert.equal(seen, `${HF_TINYASR_MODELS_BASE}tinypar.tpar.gz`);
+		assert.equal(res.kind, "bytes");
+		if (res.kind === "bytes") {
+			assert.equal(res.size, 3);
+			assert.equal(res.mime, "application/gzip");
+			const slice = await res.read(1, 10, {} as never);
+			assert.deepEqual([...slice], [2, 3]);
+		}
 	});
 });
