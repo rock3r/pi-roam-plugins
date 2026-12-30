@@ -15,7 +15,7 @@
 	padding-inline: 10px 11px;
 	border: 1px solid var(--semantic-color-border-primary);
 	border-radius: 999px;
-	background: var(--semantic-color-background-surface);
+	background-color: var(--semantic-color-background-surface);
 	color: var(--semantic-color-text-primary);
 	box-shadow: 0 4px 14px rgb(0 0 0 / 0.16);
 	font: inherit;
@@ -30,7 +30,11 @@
 }
 
 .button:hover {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	background-color: var(--semantic-color-background-surface);
+	background-image: linear-gradient(
+		var(--semantic-color-background-fill-ghost-neutral-hover),
+		var(--semantic-color-background-fill-ghost-neutral-hover)
+	);
 }
 
 .button:active {

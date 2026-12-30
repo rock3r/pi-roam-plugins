@@ -10,6 +10,7 @@ A collection of plugins for [Pi Roam](https://pi.dev), licensed under the Apache
 | [Quote selection](plugins/quote-selection/README.md) | `rock3r.quote-selection` | Floating **Quote** action (`Alt+R`) when selecting text in the transcript timeline, inserting a formatted Markdown blockquote on a new line in the composer. |
 | [Compaction limit](plugins/compaction-limit/README.md) | `rock3r.compaction-limit` | Configurable token compaction ceiling for models with large context windows. |
 | [Pi provider bridge](plugins/pi-provider-bridge/README.md) | `rock3r.pi-provider-bridge` | Generic wrapper that bridges any configured Pi coding-agent provider extension (OAuth / API key, model refresh, custom streaming) into Pi Roam. |
+| [Web search](plugins/web-search/README.md) | `rock3r.web-search` | Free web search (Bing RSS by default, optional SearXNG / Brave / Tavily) and SSRF-safe web page fetcher for agents. |
 
 ## Installing
 

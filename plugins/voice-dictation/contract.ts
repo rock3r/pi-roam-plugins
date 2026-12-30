@@ -1,7 +1,7 @@
-// Shared contract for voice dictation: the upload route path, limits, per-person language preference,
-// and the remote RPC contract used to mint single-use upload URLs.
+// Shared contract for voice dictation: upload route, limits, per-person preferences,
+// and the remote RPC contract exposing discovered backend models/capabilities and signed upload URLs.
 
-import { method, obj, oneOf, opt, Server, str } from "@earendil-works/pi-roam/v1";
+import { arr, bool, method, obj, oneOf, opt, Server, str } from "@earendil-works/pi-roam/v1";
 import { voiceDictationPlugin } from "./plugin.ts";
 
 /** Authenticated HTTP route on the Pi server that forwards audio to the configured STT server. */
@@ -50,26 +50,48 @@ export function isTranscriptMode(value: string): value is TranscriptMode {
 	return (TRANSCRIPT_MODES as readonly string[]).includes(value);
 }
 
-/** Per-person transcript mode preference (defaults to `clean`). */
+/** Per-person transcript mode preference (defaults to `clean` when supported by the model). */
 export const DictationTranscriptMode = voiceDictationPlugin.preference<TranscriptMode>("transcript-mode", {
 	version: 1,
 	schema: oneOf(...TRANSCRIPT_MODES),
 	default: "clean",
 });
 
+/** Sentinel value meaning "use the server's configured or default model". */
+export const DEFAULT_MODEL_CHOICE = "default";
+
+/** Per-person model choice preference (`"default"` or a model id discovered from the backend). */
+export const DictationModel = voiceDictationPlugin.preference<string>("model", {
+	version: 1,
+	schema: str({ min: 1, max: 200 }),
+	default: DEFAULT_MODEL_CHOICE,
+});
+
+/** One transcription model discovered from the configured STT server. */
+export const DictationModelInfo = obj({
+	id: str({ min: 1 }),
+	supportsTranscriptMode: bool(),
+});
+
 /**
- * RPC contract used by the composer button to obtain a single-use signed URL for uploading audio to
- * `POST /x/rock3r.voice-dictation/transcribe`.
+ * RPC contract used by the composer and Settings to inspect discovered backend models/capabilities
+ * and obtain single-use signed URLs for uploading audio to `POST /x/rock3r.voice-dictation/transcribe`.
  */
 export const Dictation = voiceDictationPlugin.remote("dictation", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
+	state: {
+		configured: bool(),
+		defaultModel: str(),
+		models: arr(DictationModelInfo),
+	},
 	methods: {
 		transcribeUrl: method(
 			obj({
 				language: opt(oneOf(...DICTATION_LANGUAGES)),
 				mode: opt(oneOf(...TRANSCRIPT_MODES)),
+				model: opt(str({ min: 1, max: 200 })),
 			}),
 			obj({ url: str() }),
 		),

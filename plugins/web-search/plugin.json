@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rock3r.web-search",
+	"version": "0.1.0",
+	"title": "Web search",
+	"description": "Free web search and clean web page fetching tools for agents (Bing RSS by default, with optional SearXNG, Brave, or Tavily backends).",
+	"requires": ["pi.harness"]
+}

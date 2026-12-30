@@ -16,7 +16,7 @@ import {
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Dictation, DictationLanguage, DictationTranscriptMode } from "./contract.ts";
+import { Dictation, DictationLanguage, DictationModel, DictationTranscriptMode } from "./contract.ts";
 import styles from "./dictate-button.module.css";
 import { messages } from "./messages.ts";
 import { voiceDictationPlugin } from "./plugin.ts";
@@ -89,6 +89,7 @@ export function DictateButton({ insert, focus }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
 	const [language] = usePreference(DictationLanguage);
 	const [transcriptMode] = usePreference(DictationTranscriptMode);
+	const [selectedModel] = usePreference(DictationModel);
 	const dictationHold = useHeld(Dictation, NO_PARAMS, NO_READ);
 	const heldDictation = dictationHold.kind === "ready" ? dictationHold.held : undefined;
 	const action = useAction(heldDictation);
@@ -107,6 +108,7 @@ export function DictateButton({ insert, focus }: ComposerButtonProps) {
 	const latestFocusRef = useRef(focus);
 	const latestLanguageRef = useRef(language);
 	const latestModeRef = useRef(transcriptMode);
+	const latestModelRef = useRef(selectedModel);
 	const latestHeldRef = useRef(heldDictation);
 	const latestActionRef = useRef(action);
 
@@ -114,6 +116,7 @@ export function DictateButton({ insert, focus }: ComposerButtonProps) {
 	latestFocusRef.current = focus;
 	latestLanguageRef.current = language;
 	latestModeRef.current = transcriptMode;
+	latestModelRef.current = selectedModel;
 	latestHeldRef.current = heldDictation;
 	latestActionRef.current = action;
 
@@ -177,8 +180,9 @@ export function DictateButton({ insert, focus }: ComposerButtonProps) {
 				}
 				const lang = latestLanguageRef.current;
 				const mode = latestModeRef.current;
+				const model = latestModelRef.current;
 				const minted = await latestActionRef.current.run((ctx) =>
-					held.plain.transcribeUrl({ language: lang, mode }, ctx),
+					held.plain.transcribeUrl({ language: lang, mode, model }, ctx),
 				);
 				if (!mountedRef.current || controller.signal.aborted) return;
 				if (minted.kind !== "done") {

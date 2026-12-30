@@ -7,7 +7,12 @@ import type { HttpRequest } from "@earendil-works/pi-roam/v1/server";
 import { DEFAULT_TIMEOUT_MS, type DictationConfigState, evaluateDictationConfig } from "../config.server.ts";
 import { DICTATION_LANGUAGES } from "../contract.ts";
 import { messages } from "../messages.ts";
-import { createTranscribeHandler, filenameForAudioContentType, sanitizeAudioContentType } from "../server.ts";
+import {
+	createTranscribeHandler,
+	filenameForAudioContentType,
+	probeBackendCapabilities,
+	sanitizeAudioContentType,
+} from "../server.ts";
 
 function fakeState(
 	pi: DictationConfigState["layers"]["pi"],
@@ -228,5 +233,39 @@ describe("createTranscribeHandler", () => {
 		assert.equal(seenUrl, "http://127.0.0.1:8788/v1/transcribe?language=auto&transcript_mode=clean");
 		assert.equal(seenContentType, "audio/webm;codecs=opus");
 		assert.deepEqual(res, { kind: "json", value: { transcript: "Raw mode works" } });
+	});
+});
+
+describe("probeBackendCapabilities", () => {
+	it("discovers models and transcript_mode support from /v1/models", async () => {
+		const mockFetch: typeof fetch = async () =>
+			new Response(
+				JSON.stringify({
+					object: "list",
+					data: [
+						{
+							id: "mlx-community/cohere-transcribe-2.0-8bit",
+							capabilities: { transcriptModes: ["clean", "verbatim"] },
+						},
+						{ id: "whisper-1" },
+					],
+				}),
+				{ status: 200 },
+			);
+		const caps = await probeBackendCapabilities(
+			{
+				endpoint: "http://127.0.0.1:8788",
+				protocol: "openai",
+				timeoutMs: 10_000,
+				transcriptModeParam: false,
+			},
+			mockFetch,
+		);
+		assert.equal(caps.configured, true);
+		assert.equal(caps.defaultModel, "mlx-community/cohere-transcribe-2.0-8bit");
+		assert.deepEqual(caps.models, [
+			{ id: "mlx-community/cohere-transcribe-2.0-8bit", supportsTranscriptMode: true },
+			{ id: "whisper-1", supportsTranscriptMode: false },
+		]);
 	});
 });
