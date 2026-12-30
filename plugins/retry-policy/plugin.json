@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rock3r.retry-policy",
+	"version": "0.1.0",
+	"title": "Retry policy",
+	"description": "Aggressive retries with backoff for transient model failures such as Gemini 503 high-demand errors.",
+	"requires": ["pi.harness"]
+}
