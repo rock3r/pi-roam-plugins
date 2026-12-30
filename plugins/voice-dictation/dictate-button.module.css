@@ -1,0 +1,131 @@
+/* Styles for the composer's tap-to-dictate controls, using Elanor semantic tokens. */
+
+.root {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.recordingPill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 32px;
+	padding-inline: 10px 8px;
+	border: 1px solid var(--semantic-color-border-negative);
+	border-radius: 999px;
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+	font: inherit;
+	font-size: 0.8125rem;
+	font-weight: 500;
+	line-height: 1;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background-color 120ms ease;
+}
+
+.recordingPill:hover {
+	background: var(--semantic-color-background-fill-secondary-negative-hover);
+}
+
+.recordingPill:active {
+	background: var(--semantic-color-background-fill-secondary-negative-active);
+}
+
+.recordingPill:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring-negative);
+	outline-offset: 1px;
+}
+
+.dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--semantic-color-background-fill-primary-negative);
+	flex: 0 0 auto;
+	animation: pulse 1.2s ease-in-out infinite;
+}
+
+.timer {
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.01em;
+}
+
+.icon {
+	width: 1.25rem;
+	height: 1.25rem;
+	display: block;
+	flex: 0 0 auto;
+}
+
+.spinner {
+	width: 1.125rem;
+	height: 1.125rem;
+	display: block;
+	animation: spin 0.85s linear infinite;
+}
+
+.errorPopup {
+	max-width: 300px;
+	padding: 8px 10px;
+	border-radius: 10px;
+	border: 1px solid var(--semantic-color-border-negative);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-negative);
+	font-size: 0.8125rem;
+	line-height: 1.35;
+}
+
+.errorBody {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.errorText {
+	flex: 1 1 auto;
+}
+
+.errorClose {
+	flex: 0 0 auto;
+	background: none;
+	border: none;
+	padding: 2px;
+	color: inherit;
+	opacity: 0.75;
+	cursor: pointer;
+	border-radius: 4px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.errorClose:hover {
+	opacity: 1;
+}
+
+@keyframes pulse {
+	0%,
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 0.4;
+		transform: scale(0.82);
+	}
+}
+
+@keyframes spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dot,
+	.spinner {
+		animation: none;
+	}
+}

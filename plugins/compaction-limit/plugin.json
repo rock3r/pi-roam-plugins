@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rock3r.compaction-limit",
+	"version": "0.2.0",
+	"title": "Compaction limit",
+	"description": "Compacts conversations at a configurable token ceiling for models with large context windows.",
+	"requires": ["pi.harness"]
+}

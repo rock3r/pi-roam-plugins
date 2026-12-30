@@ -1,0 +1,42 @@
+// User-facing strings for the voice dictation plugin.
+
+import type { DictationLanguageCode } from "./contract.ts";
+import { voiceDictationPlugin } from "./plugin.ts";
+
+const LANGUAGE_LABELS: Readonly<Record<DictationLanguageCode, string>> = {
+	auto: "Auto-detect",
+	"en-US": "English (US)",
+	"it-IT": "Italiano",
+	"de-DE": "Deutsch",
+	"fr-FR": "Français",
+	"es-ES": "Español",
+	"pt-BR": "Português (BR)",
+	"nl-NL": "Nederlands",
+	"ja-JP": "日本語",
+	"zh-CN": "中文",
+};
+
+export const messages = voiceDictationPlugin.messages({
+	en: {
+		startDictation: "Start dictation",
+		stopDictation: "Stop and transcribe",
+		cancelDictation: "Cancel dictation",
+		transcribing: "Transcribing…",
+		commandTitle: "Toggle voice dictation",
+		preferenceGroup: "Voice dictation",
+		languageTitle: "Dictation language",
+		languageDescription: "Language hint sent to the speech-to-text server.",
+		languageOption: (code: DictationLanguageCode) => LANGUAGE_LABELS[code],
+		errorInsecure: "Microphone access requires HTTPS or localhost.",
+		errorUnsupported: "This browser does not support audio recording.",
+		errorPermission: "Microphone permission was denied.",
+		errorNoMic: "No microphone was found.",
+		errorNotConfigured: "Voice dictation is not configured on this Pi.",
+		errorUnreachable: "Could not reach the transcription server.",
+		errorAuth: "Transcription server rejected the configured token.",
+		errorFailed: "Transcription failed. Try again.",
+		errorEmpty: "No speech detected.",
+		errorRecording: "Recording failed. Check microphone permissions.",
+		dismiss: "Dismiss",
+	},
+});
