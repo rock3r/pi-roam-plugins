@@ -39,10 +39,15 @@ type ActivePrompt = {
 	readonly copyText: string;
 };
 
-function promptTextOf(row: HTMLElement): string {
-	const root = row.querySelector<HTMLElement>("[data-transcript-user]");
-	if (root === null) return "";
-	const bubble = root.firstElementChild ?? root;
+/** The grey prompt bubble inside a user message root (the direct child that holds the time), falling back to the first child. */
+function promptBubbleOf(root: HTMLElement): HTMLElement {
+	for (const child of root.children) {
+		if (child instanceof HTMLElement && child.querySelector("time") !== null) return child;
+	}
+	return root.firstElementChild instanceof HTMLElement ? root.firstElementChild : root;
+}
+
+function promptTextOf(bubble: HTMLElement): string {
 	const clone = bubble.cloneNode(true) as HTMLElement;
 	for (const node of clone.querySelectorAll("time, button, svg, [data-transcript-actions], [role='status']")) {
 		node.remove();
@@ -72,22 +77,25 @@ function describePrompt(row: HTMLElement): ActivePrompt | undefined {
 	if (entryId === undefined) return undefined;
 	if (row.querySelector("[data-transcript-user]") === null) return undefined;
 
-	const copyText = promptTextOf(row);
-	const timeEl = row.querySelector("time");
+	const root = row.querySelector<HTMLElement>("[data-transcript-user]");
+	if (root === null) return undefined;
+	const bubble = promptBubbleOf(root);
+	const copyText = promptTextOf(bubble);
+	const timeEl = bubble.querySelector("time") ?? row.querySelector("time");
 	const timeLabel = timeEl?.textContent?.trim() || undefined;
 	const timeDateTime = timeEl?.getAttribute("datetime") ?? undefined;
 
-	const rowRect = row.getBoundingClientRect();
+	const bubbleRect = bubble.getBoundingClientRect();
 	const bounds = timelineBoundsOf(row);
 	if (bounds === undefined) return undefined;
-	// Only while the prompt is inside the visible timeline scroller (not scrolled under the composer or above the top).
-	if (rowRect.bottom <= bounds.top || rowRect.top >= bounds.bottom) return undefined;
-	if (rowRect.top < bounds.top || rowRect.bottom > bounds.bottom) return undefined;
+	// Only while the prompt bubble is inside the visible timeline scroller (not scrolled under the composer or above the top).
+	if (bubbleRect.bottom <= bounds.top || bubbleRect.top >= bounds.bottom) return undefined;
+	if (bubbleRect.top < bounds.top || bubbleRect.bottom > bounds.bottom) return undefined;
 
-	// Prefer placing the toolbar below the prompt inside the timeline bounds; if there is no room below,
-	// place it above the prompt if that fits; otherwise don't show it at all (never overlap the composer).
-	const below = rowRect.bottom + TOOLBAR_GAP;
-	const above = rowRect.top - TOOLBAR_GAP - TOOLBAR_HEIGHT;
+	// Align with the prompt's grey bubble: below it if there is room inside the timeline bounds, else above it,
+	// else don't show it at all (never overlap the composer).
+	const below = bubbleRect.bottom + TOOLBAR_GAP;
+	const above = bubbleRect.top - TOOLBAR_GAP - TOOLBAR_HEIGHT;
 	let top: number;
 	if (below + TOOLBAR_HEIGHT <= bounds.bottom) top = below;
 	else if (above >= bounds.top) top = above;
@@ -95,7 +103,7 @@ function describePrompt(row: HTMLElement): ActivePrompt | undefined {
 
 	const minLeft = Math.max(8, bounds.left + 4);
 	const maxLeft = Math.max(minLeft, Math.min(window.innerWidth, bounds.right) - TOOLBAR_WIDTH_ESTIMATE - 4);
-	const left = Math.max(minLeft, Math.min(maxLeft, rowRect.left + 12));
+	const left = Math.max(minLeft, Math.min(maxLeft, bubbleRect.left));
 
 	return {
 		key,
