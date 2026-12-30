@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rock3r.side-chats",
+	"version": "0.1.0",
+	"title": "Side chats",
+	"description": "Codex-style forked side chats from the main conversation, a hover/long-press message toolbar (time, copy markdown, fork), and sending side-chat answers back to main.",
+	"requires": ["pi.sessions", "pi.harness", "pi.subagents", "pi.transcript", "pi.commands"]
+}

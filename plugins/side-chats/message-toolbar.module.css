@@ -1,0 +1,28 @@
+/* Floating mini toolbar anchored under a hovered (or long-pressed) message or prompt. Uses Elanor semantic tokens. */
+
+.toolbar {
+	position: fixed;
+	z-index: 1100;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 30px;
+	padding-inline: 10px 6px;
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: 999px;
+	background-color: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
+	font: inherit;
+	font-size: 0.75rem;
+	line-height: 1;
+	white-space: nowrap;
+	max-width: calc(100vw - 16px);
+	touch-action: manipulation;
+}
+
+.time {
+	font-variant-numeric: tabular-nums;
+	padding-inline-end: 4px;
+	opacity: 0.85;
+}

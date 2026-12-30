@@ -41,6 +41,10 @@ function isEditableOrComposer(element: Element | null): boolean {
 
 /** Returns the transcript selection's popup geometry + Markdown when it belongs to `conversation`. */
 function readTranscriptSelection(conversation: string): SelectionPopup | undefined {
+	// On touch-only devices the system selection toolbar (Chrome, Safari, Android) owns selected text; don't fight it.
+	if (window.matchMedia?.("(pointer: coarse)").matches && !window.matchMedia("(any-pointer: fine)").matches) {
+		return undefined;
+	}
 	const selection = window.getSelection();
 	if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return undefined;
 

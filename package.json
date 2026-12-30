@@ -10,6 +10,7 @@
 	"exports": {
 		"./compaction-limit/contract": "./plugins/compaction-limit/contract.ts",
 		"./pi-provider-bridge/contract": "./plugins/pi-provider-bridge/contract.ts",
+		"./side-chats/contract": "./plugins/side-chats/contract.ts",
 		"./voice-dictation/contract": "./plugins/voice-dictation/contract.ts",
 		"./web-search/contract": "./plugins/web-search/contract.ts"
 	},
