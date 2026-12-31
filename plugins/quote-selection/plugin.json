@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rock3r.quote-selection",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Quote selection",
 	"description": "Shows a floating Quote button when selecting text in the transcript timeline and inserts it as a Markdown blockquote into the composer.",
 	"requires": ["pi.transcript", "pi.commands"]

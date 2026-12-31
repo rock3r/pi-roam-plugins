@@ -68,8 +68,13 @@ function serializeFragment(node: Node): string {
 
 		if (tag === "br") return "\n";
 		if (tag === "hr") return "\n---\n";
-		if (tag === "button" || tag === "svg" || el.getAttribute("aria-hidden") === "true") {
+		if (tag === "svg" || el.getAttribute("aria-hidden") === "true" || el.getAttribute("data-file-chip") === "path") {
 			return "";
+		}
+		// Inline mention chips render as `<button data-mention-copy>` (or links/spans): keep their label,
+		// unlike interactive controls (Copy, Retry, Stop) whose words are not part of the message.
+		if (tag === "button") {
+			return el.hasAttribute("data-mention-copy") ? serializeChildren(el) : "";
 		}
 		if (tag === "pre") {
 			const codeEl = el.querySelector("code");

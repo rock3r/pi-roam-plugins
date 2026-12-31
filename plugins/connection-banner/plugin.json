@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rock3r.connection-banner",
+	"version": "0.1.0",
+	"title": "Connection banner",
+	"description": "Shows a prominent banner across the top of the page when the connection to Pi is lost or reconnecting, including a Cloudflare Access session-expired hint.",
+	"requires": ["pi.chrome"]
+}
