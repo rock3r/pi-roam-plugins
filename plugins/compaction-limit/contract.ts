@@ -1,17 +1,25 @@
-// Remote contract carrying resolved compaction overrides from the server's config file to session workers.
+// Remote contract carrying the resolved compaction ceilings from the server's config file to session workers and pages.
 
 import { int, map, obj, Server } from "@earendil-works/pi-roam/v1";
 import { compactionLimitPlugin } from "./plugin.ts";
 
-/** Per-model reserve token override passed to Durable's compaction settings. */
-export const ModelOverride = obj({ reserveTokens: int({ min: 1 }) });
+/** Resolved ceilings: the default, one per model family, and exact `<provider>/<model>` overrides. */
+export const CompactionPolicySchema = obj({
+	limit: int({ min: 1 }),
+	families: obj({
+		anthropic: int({ min: 1 }),
+		gemini: int({ min: 1 }),
+		openai: int({ min: 1 }),
+	}),
+	models: map(int({ min: 1 })),
+});
 
-/** Live compaction overrides served by the server facet to session workers. */
+/** Live compaction ceilings served by the server facet to workers and pages. */
 export const CompactionLimitConfig = compactionLimitPlugin.remote("config", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	state: {
-		modelOverrides: map(ModelOverride),
+		policy: CompactionPolicySchema,
 	},
 });
