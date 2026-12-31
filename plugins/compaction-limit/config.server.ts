@@ -1,5 +1,6 @@
 // Configuration file declaration and parser for `rock3r.compaction-limit.json` (jsonc).
-// Keeps provider ids and model lists out of plugin source while hot-reloading edits live.
+// The file sets compaction ceilings (default, per model family, exact models); model context windows themselves
+// come from the live model catalog, never from a hand-kept list of provider ids.
 
 import { map, unknown } from "@earendil-works/pi-roam/v1";
 import {
@@ -9,10 +10,11 @@ import {
 	type LayerRead,
 } from "@earendil-works/pi-roam/v1/server";
 import {
-	type CompactionModelOverrides,
-	type ContextWindows,
-	compactionLimits,
+	type CompactionPolicy,
 	DEFAULT_COMPACTION_LIMIT,
+	DEFAULT_FAMILY_LIMITS,
+	FAMILIES,
+	type FamilyLimits,
 } from "./limit.ts";
 import { compactionLimitPlugin } from "./plugin.ts";
 
@@ -26,7 +28,8 @@ export const CompactionLimitFile = defineConfigFile({
 	schema: map(unknown()),
 	display: {
 		"/limit": "present",
-		"/windows": "present",
+		"/families": "present",
+		"/models": "present",
 	},
 	reporters: [CONFIG_REPORTER],
 });
@@ -36,61 +39,94 @@ export type CompactionConfigState = ConfigState<Record<string, unknown>, Record<
 
 type ParsedLayer = {
 	readonly limit?: number;
-	readonly windows?: ContextWindows;
+	readonly families?: Partial<FamilyLimits>;
+	readonly models?: Readonly<Record<string, number>>;
 	readonly problems: readonly { readonly at: string; readonly text: string }[];
 };
 
-const KNOWN_KEYS = new Set(["limit", "windows"]);
+const KNOWN_KEYS = new Set(["limit", "families", "models"]);
+const FAMILY_KEYS = new Set<string>(FAMILIES);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function isTokenCount(value: unknown): value is number {
+	return typeof value === "number" && Number.isFinite(value) && value >= 1_000;
+}
+
 function parseRawObject(raw: Readonly<Record<string, unknown>>): ParsedLayer {
 	const problems: { readonly at: string; readonly text: string }[] = [];
 	let limit: number | undefined;
-	let windows: Record<string, Record<string, number>> | undefined;
+	let families: Partial<Record<keyof FamilyLimits, number>> | undefined;
+	let models: Record<string, number> | undefined;
 
 	for (const key of Object.keys(raw)) {
-		if (!KNOWN_KEYS.has(key)) {
+		if (KNOWN_KEYS.has(key)) continue;
+		if (key === "windows") {
+			problems.push({
+				at: "/windows",
+				text: "no longer used: model context windows come from the model catalog; use limit, families or models",
+			});
+		} else {
 			problems.push({ at: `/${key}`, text: "unknown setting" });
 		}
 	}
 
 	if (raw.limit !== undefined) {
-		if (typeof raw.limit !== "number" || !Number.isFinite(raw.limit) || raw.limit < 1_000) {
+		if (!isTokenCount(raw.limit)) {
 			problems.push({ at: "/limit", text: "must be a number >= 1000" });
 		} else {
 			limit = Math.floor(raw.limit);
 		}
 	}
 
-	if (raw.windows !== undefined) {
-		if (!isPlainObject(raw.windows)) {
-			problems.push({ at: "/windows", text: "must be an object mapping provider ids to model context windows" });
+	if (raw.families !== undefined) {
+		if (!isPlainObject(raw.families)) {
+			problems.push({
+				at: "/families",
+				text: "must be an object mapping anthropic, gemini and openai to token counts",
+			});
 		} else {
-			windows = {};
-			for (const [provider, models] of Object.entries(raw.windows)) {
-				if (!isPlainObject(models)) {
-					problems.push({ at: "/windows", text: "each provider entry must map model ids to token counts" });
+			families = {};
+			for (const [family, tokens] of Object.entries(raw.families)) {
+				if (!FAMILY_KEYS.has(family)) {
+					problems.push({ at: "/families", text: "unknown family: expected anthropic, gemini or openai" });
 					continue;
 				}
-				const parsedModels: Record<string, number> = {};
-				for (const [model, tokens] of Object.entries(models)) {
-					if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens < 1_000) {
-						problems.push({ at: "/windows", text: "context window sizes must be numbers >= 1000" });
-						continue;
-					}
-					parsedModels[model] = Math.floor(tokens);
+				if (!isTokenCount(tokens)) {
+					problems.push({ at: `/families/${family}`, text: "must be a number >= 1000" });
+					continue;
 				}
-				if (Object.keys(parsedModels).length > 0) {
-					windows[provider] = parsedModels;
-				}
+				families[family as keyof FamilyLimits] = Math.floor(tokens);
 			}
 		}
 	}
 
-	return { limit, windows, problems };
+	if (raw.models !== undefined) {
+		if (!isPlainObject(raw.models)) {
+			problems.push({
+				at: "/models",
+				text: 'must be an object mapping "<provider>/<model>" to a token count >= 1000',
+			});
+		} else {
+			models = {};
+			for (const [key, tokens] of Object.entries(raw.models)) {
+				const slash = key.indexOf("/");
+				const validKey = slash > 0 && slash < key.length - 1 && key.indexOf("/", slash + 1) === -1;
+				if (!validKey || !isTokenCount(tokens)) {
+					problems.push({
+						at: "/models",
+						text: 'each entry must map "<provider>/<model>" to a number >= 1000',
+					});
+					continue;
+				}
+				models[key] = Math.floor(tokens);
+			}
+		}
+	}
+
+	return { limit, families, models, problems };
 }
 
 function parseLayer(layer: RawLayer): ParsedLayer {
@@ -104,9 +140,9 @@ function parseLayer(layer: RawLayer): ParsedLayer {
 	}
 }
 
-/** Resolves effective `modelOverrides` across `pi` and `admin` layers and builds the generation report. */
+/** Resolves the effective compaction policy across the `pi` and `admin` layers and builds the generation report. */
 export function evaluateCompactionConfig(state: CompactionConfigState): {
-	readonly modelOverrides: CompactionModelOverrides;
+	readonly policy: CompactionPolicy;
 	readonly entries: readonly ConfigEntryReport[];
 } {
 	const pi = parseLayer(state.layers.pi);
@@ -125,17 +161,19 @@ export function evaluateCompactionConfig(state: CompactionConfigState): {
 		}
 	}
 
-	const limit = admin.limit ?? pi.limit ?? DEFAULT_COMPACTION_LIMIT;
-	const mergedWindows: Record<string, Record<string, number>> = {};
-	for (const source of [pi.windows, admin.windows]) {
-		if (source === undefined) continue;
-		for (const [provider, models] of Object.entries(source)) {
-			mergedWindows[provider] = { ...mergedWindows[provider], ...models };
-		}
-	}
-
 	return {
-		modelOverrides: compactionLimits(limit, mergedWindows).modelOverrides,
+		policy: {
+			limit: admin.limit ?? pi.limit ?? DEFAULT_COMPACTION_LIMIT,
+			families: {
+				...DEFAULT_FAMILY_LIMITS,
+				...pi.families,
+				...admin.families,
+			},
+			models: {
+				...pi.models,
+				...admin.models,
+			},
+		},
 		entries,
 	};
 }

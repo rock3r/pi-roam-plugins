@@ -1,0 +1,44 @@
+/* The composer footer replacement (composer-footer.tsx): a layout-neutral wrapper around the built-in figures, and the
+ * compaction-cap note added inside the built-in context window popover. Elanor's semantic tokens only. */
+
+.figuresWrap {
+	display: contents;
+}
+
+/* Inside the built-in context detail popover: a section below its "Free ... of ..." row, matching its typography. */
+.contextNote {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+	padding-block-start: var(--semantic-dimension-space-gap-medium);
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+	font-variant-numeric: tabular-nums;
+}
+
+.contextNoteHead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	color: var(--semantic-color-text-secondary);
+}
+
+.contextNoteHead > span:last-child {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-heading-app-6);
+	letter-spacing: var(--semantic-typography-heading-app-6-letter-spacing);
+	font-variant-numeric: tabular-nums;
+}
+
+.contextNoteBody {
+	color: var(--semantic-color-text-primary);
+}
+
+.contextNoteDetail {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	letter-spacing: var(--semantic-typography-ui-tertiary-letter-spacing);
+}
