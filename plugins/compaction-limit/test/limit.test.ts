@@ -199,6 +199,18 @@ describe("evaluateCompactionConfig", () => {
 		});
 	});
 
+	it("accepts exact override keys whose model id contains slashes", () => {
+		const { policy, entries } = evaluateCompactionConfig(
+			fakeState({
+				kind: "read",
+				value: { models: { "prov-a/vendor/model": 250_000 } },
+				sources: [],
+			}),
+		);
+		assert.deepEqual(entries, []);
+		assert.deepEqual(policy.models, { "prov-a/vendor/model": 250_000 });
+	});
+
 	it("reports invalid and obsolete settings without leaking provider or model names", () => {
 		const { policy, entries } = evaluateCompactionConfig(
 			fakeState({

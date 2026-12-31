@@ -113,7 +113,7 @@ function parseRawObject(raw: Readonly<Record<string, unknown>>): ParsedLayer {
 			models = {};
 			for (const [key, tokens] of Object.entries(raw.models)) {
 				const slash = key.indexOf("/");
-				const validKey = slash > 0 && slash < key.length - 1 && key.indexOf("/", slash + 1) === -1;
+				const validKey = slash > 0 && slash < key.length - 1;
 				if (!validKey || !isTokenCount(tokens)) {
 					problems.push({
 						at: "/models",

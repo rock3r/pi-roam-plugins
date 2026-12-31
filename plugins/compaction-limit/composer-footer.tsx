@@ -4,6 +4,7 @@
 
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
@@ -73,6 +74,16 @@ export function CompactionComposerFooter(props: ComposerFooterViewProps) {
 		policyHold.kind === "ready" ? (policyHold.held.data.policy as CompactionPolicy) : undefined;
 	const rows = offerings.kind === "ready" ? offerings.rows : undefined;
 	const choice = choiceHold.kind === "ready" ? choiceHold.held.data.model : undefined;
+	// The same provider type the worker classifies with: the picker row's provider name can be overridden (for example by the
+	// provider bridge), and must not change which family the meter shows.
+	const providerHold = useHeld(
+		ModelProvider.contract,
+		session !== undefined && choice !== undefined && choice !== null
+			? { workspace: session, thing: choice.provider }
+			: undefined,
+		["info"] as const,
+	);
+	const providerType = providerHold.kind === "ready" ? providerHold.held.data.info.providerType : undefined;
 
 	const effective = useMemo(() => {
 		if (policy === undefined || rows === undefined || choice === undefined || choice === null) return undefined;
@@ -81,12 +92,12 @@ export function CompactionComposerFooter(props: ComposerFooterViewProps) {
 		if (row === undefined || model === undefined) return undefined;
 		const identity: ModelIdentity = {
 			provider: row.provider,
-			providerType: row.providerName,
+			providerType: providerType ?? row.providerName,
 			model: model.model,
 			contextWindow: model.contextWindow,
 		};
 		return { model, identity, limit: effectiveLimit(policy, identity) };
-	}, [policy, rows, choice]);
+	}, [policy, rows, choice, providerType]);
 
 	const overridden = effective?.limit.overridden === true ? effective : undefined;
 	const noteCap = overridden === undefined ? "" : formatTokens(overridden.limit.cap);
