@@ -141,6 +141,7 @@ export function CompactionComposerFooter(props: ComposerFooterViewProps) {
 				ownedNote.current = note;
 			}
 			const note = ownedNote.current;
+			if (note.dataset.compactionKey === noteKey) return;
 			const head = document.createElement("span");
 			head.className = styles.contextNoteHead;
 			const label = document.createElement("span");
@@ -155,8 +156,14 @@ export function CompactionComposerFooter(props: ComposerFooterViewProps) {
 			detail.className = styles.contextNoteDetail;
 			detail.textContent = `${noteRule} · reserve ${noteReserve} tokens`;
 			note.replaceChildren(head, body, detail);
+			note.dataset.compactionKey = noteKey;
 		};
-		const observer = new MutationObserver(sync);
+		const observer = new MutationObserver((records) => {
+			const note = ownedNote.current;
+			if (note !== undefined && records.every((record) => record.target === note || note.contains(record.target)))
+				return;
+			sync();
+		});
 		observer.observe(document.body, {
 			childList: true,
 			subtree: true,
