@@ -1,8 +1,8 @@
 // Stable-prefix folding for streamed dictation: turns successive whole-recording transcripts into
 // word-aligned deltas that a composer can append while the person is still speaking. Each snapshot
-// re-transcribes the whole recording, so the tail may still change; only the run of words that a
-// snapshot agrees on with the one before it is handed to the composer, cut at a word boundary so
-// appended text never splits a word.
+// re-transcribes the whole recording, so both the tail and sometimes an earlier word still change
+// between snapshots; only words that two snapshots agree on are handed to the composer, cut at a
+// word boundary so appended text never splits a word.
 
 /** Normalizes a full-transcript snapshot: single-spaced and trimmed, so snapshots diff like with like. */
 export function normalizeTranscript(text: string): string {
@@ -17,45 +17,60 @@ export function commonPrefixLength(a: string, b: string): number {
 	return i;
 }
 
-/** Index just past the last space within `text[0, limit)` (a word-aligned cut), or 0 when none. */
+/**
+ * Index just past the last word boundary within `text[0, limit)`: a space ending a confirmed word,
+ * including a space right at `limit` when the shared prefix stops at the end of that word. 0 when
+ * there is no complete word in the confirmed range.
+ */
 function wordCut(text: string, limit: number): number {
-	const lastSpace = text.lastIndexOf(" ", Math.min(limit, text.length) - 1);
+	const max = Math.min(limit, text.length);
+	const end = max < text.length && text[max] === " " ? max + 1 : max;
+	const lastSpace = text.lastIndexOf(" ", end - 1);
 	return lastSpace + 1;
 }
 
 /**
  * Folds successive whole-transcript snapshots of a growing recording into append-only deltas.
- * A word is emitted only once a snapshot shows it followed by a space (a word still in flux is
- * held back), and a snapshot that revises already-emitted words waits instead of contradicting
- * what the composer already shows. `finish` flushes what is left once recording has stopped.
+ * Words are emitted only once two snapshots agree on them and they end at a word boundary (a word
+ * still in flux is held back). If a later snapshot revises words already shown, the composer cannot
+ * take them back: the stream aligns at the last agreeing word boundary and carries on, so the rest
+ * still arrives live instead of stalling until Stop. `finish` flushes what is left once recording
+ * has stopped.
  */
 export class StreamedTranscript {
-	/** What has been handed to the composer so far (always whole words, space-ended). */
-	private emitted = "";
+	/** The normalized transcript prefix accounted for so far (may differ from what was inserted after a revision). */
+	private seen = "";
+
+	/** The last non-empty snapshot, for agreeing on stable words with the next one. */
+	private previous = "";
+
+	/** Whether any text was already handed to the composer. */
+	private hasInserted = false;
 
 	/** Whether any text was already handed to the composer. */
 	get started(): boolean {
-		return this.emitted !== "";
+		return this.hasInserted;
 	}
 
 	/**
 	 * Folds one snapshot in; returns the text to insert now ("" when nothing new is stable).
-	 * The returned text always starts at a word boundary: `emitted` ends at a space by construction.
+	 * The returned text starts at a word boundary relative to the transcript already accounted for.
 	 */
 	push(full: string): string {
 		const next = normalizeTranscript(full);
 		if (next === "") return "";
-		if (!next.startsWith(this.emitted)) {
-			// The tail was revised: only emit past the last word boundary that still matches, and
-			// only when that is beyond what was already emitted; otherwise wait for it to settle.
-			const settled = wordCut(next, commonPrefixLength(this.emitted, next));
-			if (settled <= this.emitted.length) return "";
+		const previous = this.previous;
+		this.previous = next;
+		if (previous === "") {
+			// First snapshot: keep its last two words unconfirmed, so an early mishearing in the tail
+			// (the part still in flux) never reaches the composer; longer prefixes can land at once.
+			const words = next.split(" ");
+			if (words.length <= 2) return "";
+			return this.advance(next, `${words.slice(0, -2).join(" ")} `);
 		}
-		const cut = wordCut(next, next.length);
-		if (cut <= this.emitted.length) return "";
-		const delta = next.slice(this.emitted.length, cut);
-		this.emitted = next.slice(0, cut);
-		return delta;
+		const stable = next.slice(0, wordCut(next, commonPrefixLength(previous, next)));
+		if (stable === "") return "";
+		return this.advance(next, stable);
 	}
 
 	/**
@@ -65,8 +80,22 @@ export class StreamedTranscript {
 	 */
 	finish(full: string): string {
 		const next = normalizeTranscript(full);
-		if (next.startsWith(this.emitted)) return next.slice(this.emitted.length);
-		const settled = wordCut(next, commonPrefixLength(this.emitted, next));
-		return next.slice(settled);
+		if (next === "") return "";
+		return this.advance(next, next);
+	}
+
+	/** Appends the part of `target` (a stable prefix of `next`, or all of it on finish) not yet accounted for. */
+	private advance(next: string, target: string): string {
+		if (!target.startsWith(this.seen)) {
+			// A revision reached behind words we already account for: align at the last word boundary
+			// still shared with the new transcript, then carry on from there.
+			this.seen = next.slice(0, wordCut(next, commonPrefixLength(this.seen, next)));
+			if (!target.startsWith(this.seen)) return "";
+		}
+		if (target.length <= this.seen.length) return "";
+		const delta = target.slice(this.seen.length);
+		this.seen = target;
+		this.hasInserted = true;
+		return delta;
 	}
 }

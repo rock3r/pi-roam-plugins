@@ -5,7 +5,7 @@ Tap-to-start / tap-to-stop voice dictation in Pi Roam's composer, backed by any 
 ## What it adds
 
 - **Composer mic button** (`ComposerParts`, `controls` slot): tap to record, tap again to stop and transcribe, or press `×` to cancel. Inserts transcribed text at the caret without clearing your draft.
-- **Streaming text** (on by default): while a server backend is configured, the recording is re-transcribed every second or so as you speak, and confirmed words appear in the composer one by one, fading in, with a live **level meter** in the recording pill. The first words land within ~0.6 s; a blipped connection retries instead of dropping the stream, and stopping flushes the last words promptly.
+- **Streaming text** (on by default): while a server backend is configured, the recording is re-transcribed every second or so as you speak, and confirmed words appear in the composer one by one, fading in, with a live **level meter** in the recording pill. Words appear once two snapshots agree on them (usually after a couple of ticks); a blipped connection retries instead of dropping the stream, and stopping flushes the last words promptly.
 - **Command palette / keybinding**: **Toggle voice dictation** (`rock3r.voice-dictation.toggle`).
 - **Zero-backend in-browser fallback**: when no transcription server is configured (or the server answers `not_configured`), dictation runs locally in the browser with [TinyASR](https://github.com/dkaraush/tinyasr) WebAssembly. No audio leaves the device; the first use of a language downloads a ~35 MB model pack into the browser's Cache Storage. English, Italian, Spanish, Portuguese, German, French, Dutch, Japanese, Chinese and ~70 more languages are supported.
 - **Dictation preferences** (**Your Settings → Preferences → Voice dictation**):
@@ -18,9 +18,11 @@ Tap-to-start / tap-to-stop voice dictation in Pi Roam's composer, backed by any 
 With a server backend configured, dictation streams: while you speak, the growing recording is
 re-transcribed every `streamingTickMs` (default 2 s) through the same transcription endpoint, and
 only the words each snapshot agrees on with the one before are appended to the composer, cut at
-word boundaries — so a word still in flux is never committed mid-sound. Each tick's words then
-appear one by one (a gentle typing pace that speeds up as the backlog grows); on stop the last
-words flush within a second and a half. A failed tick never nags: streaming quietly stops for
+word boundaries — so a word still in flux is never committed mid-sound (the first snapshot holds
+back its last two words until the next confirms them). If a later snapshot revises words already
+shown, the composer cannot take them back; streaming realigns at the last agreeing word boundary
+and keeps going instead of stalling. Each tick's words then appear one by one (a gentle typing pace
+that speeds up as the backlog grows); on stop the last words flush within a second and a half. A failed tick never nags: streaming quietly stops for
 that recording and the usual batch transcription at stop completes the text.
 
 This needs nothing from the backend beyond the existing batch endpoint — fast models (such as

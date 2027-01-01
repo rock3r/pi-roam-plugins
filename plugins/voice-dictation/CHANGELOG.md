@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1]
+
+- Streaming dictation no longer stalls when an early snapshot mishears a word later revised: only words two snapshots agree on are emitted, and a revision of already-shown words realigns and continues streaming instead of waiting for Stop.
+
 ## [0.2.0]
 
 - Streaming dictation: faster cadence (tick every second by default, first words within ~0.6 s), a self-healing tick loop (transient failures back off and keep retrying while speaking, hold blips retry; 30 s per-tick cap, 90 s final cap), revealed words that fade in via the CSS Custom Highlight API (plainly where unsupported, and with `prefers-reduced-motion` respected), and a **Use the on-device model this once** action on transcription failures that runs that recording through TinyASR with its setup shown. A backend may opt out via `capabilities.streaming: false`; new config keys `streaming` and `streamingTickMs`.
