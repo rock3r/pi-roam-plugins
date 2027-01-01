@@ -14,6 +14,7 @@ import {
 } from "./config.server.ts";
 import {
 	DEFAULT_MODEL_CHOICE,
+	DEFAULT_STREAMING_TICK_MS,
 	Dictation,
 	DictationLanguage,
 	type DictationLanguageCode,
@@ -36,12 +37,15 @@ export type BackendCapabilities = {
 	readonly configured: boolean;
 	readonly defaultModel: string;
 	readonly models: readonly DiscoveredModel[];
+	/** Whether streamed dictation may run against this backend (config and reported capability permitting). */
+	readonly streaming: boolean;
 };
 
 const EMPTY_CAPABILITIES: BackendCapabilities = {
 	configured: false,
 	defaultModel: "",
 	models: [],
+	streaming: true,
 };
 
 const STT_MODEL_PATTERN = /whisper|transcribe|asr|stt|parakeet|nemotron|voxtral|cohere-transcribe|moonshine|tinyasr/i;
@@ -58,6 +62,25 @@ export function modelSupportsTranscriptMode(id: string, rawCapabilities: unknown
 	}
 	if (configOverride) return true;
 	return TRANSCRIPT_MODE_MODEL_PATTERN.test(id);
+}
+
+/** Reads a backend's explicit `streaming` capability flag (absent: the backend does not say). */
+function reportedStreaming(capabilities: unknown): boolean | undefined {
+	if (capabilities !== null && typeof capabilities === "object" && !Array.isArray(capabilities)) {
+		const streaming = (capabilities as { streaming?: unknown }).streaming;
+		if (typeof streaming === "boolean") return streaming;
+	}
+	return undefined;
+}
+
+/**
+ * Resolves whether streamed dictation may run: the config must not turn it off, and a backend that
+ * explicitly reports `streaming: false` (per model, or backend-wide via `/health`) is respected.
+ * A backend that says nothing is assumed to be streamable, since streaming only re-transcribes the
+ * growing recording through the same batch endpoint.
+ */
+function resolveStreaming(config: ResolvedDictationConfig, reported: boolean | undefined): boolean {
+	return config.streaming && reported !== false;
 }
 
 /**
@@ -111,6 +134,7 @@ export async function probeBackendCapabilities(
 							);
 				const seen = new Set<string>();
 				const models: DiscoveredModel[] = [];
+				let reported: boolean | undefined;
 				for (const item of filtered) {
 					if (seen.has(item.id)) continue;
 					seen.add(item.id);
@@ -122,6 +146,8 @@ export async function probeBackendCapabilities(
 							config.transcriptModeParam,
 						),
 					});
+					const flag = reportedStreaming(item.capabilities);
+					if (flag !== undefined) reported = reported === undefined ? flag : reported || flag;
 				}
 				const defaultModel = config.model ?? models[0]?.id ?? "";
 				if (defaultModel !== "" && !seen.has(defaultModel)) {
@@ -134,7 +160,7 @@ export async function probeBackendCapabilities(
 						),
 					});
 				}
-				return { configured: true, defaultModel, models };
+				return { configured: true, defaultModel, models, streaming: resolveStreaming(config, reported) };
 			}
 		}
 	} catch {
@@ -165,6 +191,7 @@ export async function probeBackendCapabilities(
 							),
 						},
 					],
+					streaming: resolveStreaming(config, reportedStreaming(payload.capabilities)),
 				};
 			}
 		}
@@ -176,6 +203,7 @@ export async function probeBackendCapabilities(
 		configured: true,
 		defaultModel: fallbackModel,
 		models: fallbackList,
+		streaming: resolveStreaming(config, undefined),
 	};
 }
 
@@ -420,6 +448,8 @@ export default defineFacet((host, self) => {
 			configured: own.derive([tick], () => currentCapabilities.configured),
 			defaultModel: own.derive([tick], () => currentCapabilities.defaultModel),
 			models: own.derive([tick], () => [...currentCapabilities.models]),
+			streaming: own.derive([tick], () => currentCapabilities.streaming),
+			streamingTickMs: own.derive([tick], () => current?.streamingTickMs ?? DEFAULT_STREAMING_TICK_MS),
 			transcribeUrl: async ({ language, mode, model }, ctx) => {
 				const caller = ctx.principal;
 				if (caller?.kind !== "person" || caller.signIn === undefined) {

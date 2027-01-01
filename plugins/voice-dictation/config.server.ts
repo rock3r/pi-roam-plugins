@@ -8,6 +8,7 @@ import {
 	defineConfigFile,
 	type LayerRead,
 } from "@earendil-works/pi-roam/v1/server";
+import { DEFAULT_STREAMING_TICK_MS } from "./contract.ts";
 import { voiceDictationPlugin } from "./plugin.ts";
 
 /** Reporter id for `rock3r.voice-dictation.json` generations. */
@@ -31,6 +32,8 @@ export const VoiceDictationFile = defineConfigFile({
 		"/token": "present",
 		"/timeoutMs": "present",
 		"/transcriptModeParam": "present",
+		"/streaming": "present",
+		"/streamingTickMs": "present",
 	},
 	reporters: [CONFIG_REPORTER],
 });
@@ -44,6 +47,10 @@ export type ResolvedDictationConfig = {
 	readonly timeoutMs: number;
 	/** Whether to forward the user's `transcript_mode` (`clean` / `verbatim`) parameter upstream. */
 	readonly transcriptModeParam: boolean;
+	/** Whether dictation streams text while the person speaks (repeated re-transcription). */
+	readonly streaming: boolean;
+	/** Interval between streamed re-transcriptions of the growing recording, in milliseconds. */
+	readonly streamingTickMs: number;
 };
 
 type RawLayer = LayerRead<Record<string, unknown>>;
@@ -56,10 +63,21 @@ type ParsedLayer = {
 	readonly token?: string;
 	readonly timeoutMs?: number;
 	readonly transcriptModeParam?: boolean;
+	readonly streaming?: boolean;
+	readonly streamingTickMs?: number;
 	readonly problems: readonly { readonly at: string; readonly text: string }[];
 };
 
-const KNOWN_KEYS = new Set(["endpoint", "protocol", "model", "token", "timeoutMs", "transcriptModeParam"]);
+const KNOWN_KEYS = new Set([
+	"endpoint",
+	"protocol",
+	"model",
+	"token",
+	"timeoutMs",
+	"transcriptModeParam",
+	"streaming",
+	"streamingTickMs",
+]);
 
 /** Resolves a `$ENV_VAR` reference or returns a trimmed literal token. */
 function resolveTokenValue(raw: string, env: Readonly<Record<string, string | undefined>>): string | undefined {
@@ -84,6 +102,8 @@ function parseRawObject(
 	let token: string | undefined;
 	let timeoutMs: number | undefined;
 	let transcriptModeParam: boolean | undefined;
+	let streaming: boolean | undefined;
+	let streamingTickMs: number | undefined;
 
 	for (const key of Object.keys(raw)) {
 		if (!KNOWN_KEYS.has(key)) {
@@ -159,7 +179,28 @@ function parseRawObject(
 		}
 	}
 
-	return { endpoint, protocol, model, token, timeoutMs, transcriptModeParam, problems };
+	if (raw.streaming !== undefined) {
+		if (typeof raw.streaming !== "boolean") {
+			problems.push({ at: "/streaming", text: "must be a boolean" });
+		} else {
+			streaming = raw.streaming;
+		}
+	}
+
+	if (raw.streamingTickMs !== undefined) {
+		if (
+			typeof raw.streamingTickMs !== "number" ||
+			!Number.isFinite(raw.streamingTickMs) ||
+			raw.streamingTickMs < 500 ||
+			raw.streamingTickMs > 10_000
+		) {
+			problems.push({ at: "/streamingTickMs", text: "must be a number between 500 and 10000" });
+		} else {
+			streamingTickMs = Math.floor(raw.streamingTickMs);
+		}
+	}
+
+	return { endpoint, protocol, model, token, timeoutMs, transcriptModeParam, streaming, streamingTickMs, problems };
 }
 
 function parseLayer(layer: RawLayer, env: Readonly<Record<string, string | undefined>>): ParsedLayer {
@@ -203,6 +244,8 @@ export function evaluateDictationConfig(
 	const token = admin.token ?? pi.token;
 	const timeoutMs = admin.timeoutMs ?? pi.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 	const transcriptModeParam = admin.transcriptModeParam ?? pi.transcriptModeParam ?? protocol === "raw";
+	const streaming = admin.streaming ?? pi.streaming ?? true;
+	const streamingTickMs = admin.streamingTickMs ?? pi.streamingTickMs ?? DEFAULT_STREAMING_TICK_MS;
 
 	const config =
 		endpoint !== undefined
@@ -213,6 +256,8 @@ export function evaluateDictationConfig(
 					...(token === undefined ? {} : { token }),
 					timeoutMs,
 					transcriptModeParam,
+					streaming,
+					streamingTickMs,
 				}
 			: undefined;
 

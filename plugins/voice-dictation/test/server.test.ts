@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import type { Ctx, PersonId } from "@earendil-works/pi-roam/v1";
 import type { HttpRequest } from "@earendil-works/pi-roam/v1/server";
 import { DEFAULT_TIMEOUT_MS, type DictationConfigState, evaluateDictationConfig } from "../config.server.ts";
-import { DICTATION_LANGUAGES } from "../contract.ts";
+import { DEFAULT_STREAMING_TICK_MS, DICTATION_LANGUAGES } from "../contract.ts";
 import { messages } from "../messages.ts";
 import {
 	createTranscribeHandler,
@@ -85,6 +85,8 @@ describe("evaluateDictationConfig", () => {
 			protocol: "openai",
 			timeoutMs: DEFAULT_TIMEOUT_MS,
 			transcriptModeParam: false,
+			streaming: true,
+			streamingTickMs: DEFAULT_STREAMING_TICK_MS,
 		});
 	});
 
@@ -118,6 +120,34 @@ describe("evaluateDictationConfig", () => {
 			token: "from-env",
 			timeoutMs: 45_000,
 			transcriptModeParam: true,
+			streaming: true,
+			streamingTickMs: DEFAULT_STREAMING_TICK_MS,
+		});
+	});
+
+	it("resolves streaming settings, including admin overrides", () => {
+		const { config, entries } = evaluateDictationConfig(
+			fakeState(
+				{
+					kind: "read",
+					value: { endpoint: "http://127.0.0.1:8788", streaming: false, streamingTickMs: 750 },
+					sources: [],
+				},
+				{
+					kind: "read",
+					value: { streaming: true, streamingTickMs: 2_500 },
+					sources: [],
+				},
+			),
+		);
+		assert.deepEqual(entries, []);
+		assert.deepEqual(config, {
+			endpoint: "http://127.0.0.1:8788",
+			protocol: "openai",
+			timeoutMs: DEFAULT_TIMEOUT_MS,
+			transcriptModeParam: false,
+			streaming: true,
+			streamingTickMs: 2_500,
 		});
 	});
 
@@ -125,13 +155,19 @@ describe("evaluateDictationConfig", () => {
 		const { config, entries } = evaluateDictationConfig(
 			fakeState({
 				kind: "read",
-				value: { endpoint: "ftp://bad.host", protocol: "grpc", token: "$MISSING_VAR", extra: 1 },
+				value: {
+					endpoint: "ftp://bad.host",
+					protocol: "grpc",
+					token: "$MISSING_VAR",
+					streamingTickMs: 10,
+					extra: 1,
+				},
 				sources: [],
 			}),
 			{},
 		);
 		assert.equal(config, undefined);
-		assert.equal(entries.length, 4);
+		assert.equal(entries.length, 5);
 		for (const entry of entries) {
 			assert.equal(entry.text.includes("bad.host"), false);
 			assert.equal(entry.text.includes("MISSING_VAR"), false);
@@ -156,6 +192,8 @@ describe("createTranscribeHandler", () => {
 			protocol: "openai",
 			timeoutMs: 10_000,
 			transcriptModeParam: false,
+			streaming: true,
+			streamingTickMs: DEFAULT_STREAMING_TICK_MS,
 		}));
 		const res = await handler(fakeRequest({ audio: Buffer.from("abc") }), fakeCtx("server"));
 		assert.deepEqual(res, { kind: "json", status: 403, value: { error: "forbidden" } });
@@ -199,6 +237,8 @@ describe("createTranscribeHandler", () => {
 				token: "secret-tok",
 				timeoutMs: 10_000,
 				transcriptModeParam: true,
+				streaming: true,
+				streamingTickMs: DEFAULT_STREAMING_TICK_MS,
 			}),
 			mockFetch,
 		);
@@ -230,6 +270,8 @@ describe("createTranscribeHandler", () => {
 				protocol: "raw",
 				timeoutMs: 10_000,
 				transcriptModeParam: true,
+				streaming: true,
+				streamingTickMs: DEFAULT_STREAMING_TICK_MS,
 			}),
 			mockFetch,
 		);
@@ -265,6 +307,8 @@ describe("probeBackendCapabilities", () => {
 				protocol: "openai",
 				timeoutMs: 10_000,
 				transcriptModeParam: false,
+				streaming: true,
+				streamingTickMs: DEFAULT_STREAMING_TICK_MS,
 			},
 			mockFetch,
 		);
@@ -274,6 +318,57 @@ describe("probeBackendCapabilities", () => {
 			{ id: "mlx-community/cohere-transcribe-2.0-8bit", supportsTranscriptMode: true },
 			{ id: "whisper-1", supportsTranscriptMode: false },
 		]);
+		// A backend that says nothing about streaming is assumed to be streamable.
+		assert.equal(caps.streaming, true);
+	});
+
+	it("respects a backend that reports streaming: false, and a config that turns streaming off", async () => {
+		const mockFetch: typeof fetch = async () =>
+			new Response(
+				JSON.stringify({
+					object: "list",
+					data: [{ id: "slow-model", capabilities: { streaming: false } }],
+				}),
+				{ status: 200 },
+			);
+		const base = {
+			endpoint: "http://127.0.0.1:8788",
+			protocol: "openai" as const,
+			timeoutMs: 10_000,
+			transcriptModeParam: false,
+			streamingTickMs: DEFAULT_STREAMING_TICK_MS,
+		};
+		const reported = await probeBackendCapabilities({ ...base, streaming: true }, mockFetch);
+		assert.equal(reported.streaming, false);
+		const overridden = await probeBackendCapabilities(
+			{ ...base, streaming: false },
+			async () => new Response(JSON.stringify({ data: [{ id: "fast-model" }] }), { status: 200 }),
+		);
+		assert.equal(overridden.streaming, false);
+	});
+
+	it("respects streaming: false reported by /health", async () => {
+		let calls = 0;
+		const mockFetch: typeof fetch = async () => {
+			calls += 1;
+			if (calls === 1) return new Response("{}", { status: 404 });
+			return new Response(JSON.stringify({ ok: true, model: "cohere", capabilities: { streaming: false } }), {
+				status: 200,
+			});
+		};
+		const caps = await probeBackendCapabilities(
+			{
+				endpoint: "http://127.0.0.1:8788",
+				protocol: "raw",
+				timeoutMs: 10_000,
+				transcriptModeParam: true,
+				streaming: true,
+				streamingTickMs: DEFAULT_STREAMING_TICK_MS,
+			},
+			mockFetch,
+		);
+		assert.equal(caps.configured, true);
+		assert.equal(caps.streaming, false);
 	});
 });
 

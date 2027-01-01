@@ -47,6 +47,44 @@
 	animation: pulse 1.2s ease-in-out infinite;
 }
 
+.meter {
+	display: inline-flex;
+	align-items: flex-end;
+	gap: 2px;
+	height: 14px;
+	flex: 0 0 auto;
+}
+
+.bar {
+	width: 3px;
+	height: 100%;
+	border-radius: 1.5px;
+	background: currentColor;
+	opacity: 0.85;
+	transform-origin: bottom;
+	transform: scaleY(0.14);
+	transition: transform 110ms ease-out;
+}
+
+/* The colors a newly revealed dictation word steps through as it fades in. The word's range is
+   moved across these registered highlights (see `fadeLastInsertedWord`), since highlight pseudo
+   elements cannot animate; each step is static. Names must match `FADE_HIGHLIGHT_NAMES`. */
+::highlight(voice-dictation-fade-0) {
+	color: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+::highlight(voice-dictation-fade-1) {
+	color: color-mix(in srgb, currentColor 30%, transparent);
+}
+
+::highlight(voice-dictation-fade-2) {
+	color: color-mix(in srgb, currentColor 55%, transparent);
+}
+
+::highlight(voice-dictation-fade-3) {
+	color: color-mix(in srgb, currentColor 80%, transparent);
+}
+
 .timer {
 	font-variant-numeric: tabular-nums;
 	letter-spacing: 0.01em;
@@ -81,6 +119,34 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
+}
+
+.errorAction {
+	margin-top: 8px;
+	border: 1px solid var(--semantic-color-border-negative);
+	border-radius: 999px;
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+	font: inherit;
+	font-size: 0.8125rem;
+	font-weight: 500;
+	line-height: 1;
+	padding: 6px 12px;
+	cursor: pointer;
+	transition: background-color 120ms ease;
+}
+
+.errorAction:hover {
+	background: var(--semantic-color-background-fill-secondary-negative-hover);
+}
+
+.errorAction:active {
+	background: var(--semantic-color-background-fill-secondary-negative-active);
+}
+
+.errorAction:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring-negative);
+	outline-offset: 1px;
 }
 
 .errorText {
@@ -127,5 +193,9 @@
 	.dot,
 	.spinner {
 		animation: none;
+	}
+
+	.bar {
+		transition: none;
 	}
 }

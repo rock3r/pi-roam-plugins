@@ -1,7 +1,7 @@
 // Shared contract for voice dictation: upload route, limits, per-person preferences,
 // and the remote RPC contract exposing discovered backend models/capabilities and signed upload URLs.
 
-import { arr, bool, method, obj, oneOf, opt, Server, str } from "@earendil-works/pi-roam/v1";
+import { arr, bool, method, num, obj, oneOf, opt, Server, str } from "@earendil-works/pi-roam/v1";
 import { voiceDictationPlugin } from "./plugin.ts";
 
 /** Authenticated HTTP route on the Pi server that forwards audio to the configured STT server. */
@@ -12,6 +12,9 @@ export const TINYASR_PATH = voiceDictationPlugin.route("tinyasr");
 
 /** Maximum audio upload size accepted for a single dictation recording (25 MiB). */
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
+
+/** Default interval between streamed re-transcriptions of the growing recording (1 s). */
+export const DEFAULT_STREAMING_TICK_MS = 1_000;
 
 /** Language hints offered in Settings. */
 export const DICTATION_LANGUAGES = [
@@ -88,6 +91,10 @@ export const Dictation = voiceDictationPlugin.remote("dictation", {
 		configured: bool(),
 		defaultModel: str(),
 		models: arr(DictationModelInfo),
+		/** Whether dictation streams text while the person speaks (backend and config permitting). */
+		streaming: bool(),
+		/** Interval between streamed re-transcriptions of the growing recording, in milliseconds. */
+		streamingTickMs: num({ min: 500, max: 10_000 }),
 	},
 	methods: {
 		transcribeUrl: method(

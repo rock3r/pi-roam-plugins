@@ -46,6 +46,7 @@ export const messages = voiceDictationPlugin.messages({
 		errorUnreachable: "Could not reach the transcription server.",
 		errorAuth: "Transcription server rejected the configured token.",
 		errorFailed: "Transcription failed. Try again.",
+		useLocalModel: "Use the on-device model this once",
 		errorEmpty: "No speech detected.",
 		errorRecording: "Recording failed. Check microphone permissions.",
 		errorLocalDownload: "Could not download the on-device speech model.",
